@@ -8,7 +8,7 @@ import pytest
 from shooter.combat import update_rockets
 from shooter.constants import EXPLOSION_DURATION, PLAYER_MAX_HP, WEAPONS, Weapon
 from shooter.entities import Boss, Enemy, Rocket
-from shooter.map import BARRIER_TILE, DOOR_TILE
+from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE
 from shooter.state import GameState
 from shooter.types import Sfx
 from tests.support import SoundMocks, send_events
@@ -57,6 +57,20 @@ def test_wall_contact_is_independent_of_frame_size(dt: int, sfx: Sfx, state: Gam
     assert rocket.exploded
     assert rocket.x == pytest.approx(5.0, rel=0, abs=5e-6)
     assert rocket.x < 5.0
+
+
+def test_rocket_strikes_the_visible_face_of_a_locked_exit(state: GameState, sfx: Sfx) -> None:
+    state.world.exit_pos = (19, 13)
+    state.world.maze[13][19] = EXIT_TILE
+    state.px, state.py = 18.5, 13.5
+    rocket = Rocket(state.px, state.py, 0)
+    state.rockets = [rocket]
+    update_rockets(state, 50, sfx)
+    assert not rocket.exploded
+    update_rockets(state, 50, sfx)
+    assert rocket.exploded
+    assert 18.99999 < rocket.x < 19
+    assert state.hp < PLAYER_MAX_HP
 
 
 def test_muzzle_hits_close_wall_and_applies_self_damage_on_clear_side(

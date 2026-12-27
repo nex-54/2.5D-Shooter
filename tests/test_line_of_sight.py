@@ -146,8 +146,10 @@ def test_barriers_do_not_block_sight_shots_or_rockets(
     assert not enemy.alive
 
 
-@pytest.mark.parametrize("tile", (1, gmap.DOOR_TILE), ids=("wall", "door"))
-def test_walls_and_closed_doors_still_block(
+@pytest.mark.parametrize(
+    "tile", (gmap.WALL_TILE, gmap.DOOR_TILE, gmap.EXIT_TILE), ids=("wall", "door", "exit")
+)
+def test_opaque_tiles_block_hitscan_detection_and_rockets(
     tile: int, sfx: Sfx, state: GameState, world: LevelState
 ) -> None:
     world.maze[5][4] = tile

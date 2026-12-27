@@ -76,13 +76,13 @@ class LevelState:
         return t == WALL_TILE or t == EXIT_TILE or t == BARRIER_TILE or t == DOOR_TILE
 
     def blocks_sight(self, x: float, y: float) -> bool:
-        """Check if a tile blocks sight and projectiles (walls and closed doors).
+        """Check if a tile blocks sight and projectiles (walls, doors, and the exit).
         Barriers sit below eye level, so shots, rockets, and enemies see over them."""
         t = self.tile_at(x, y)
-        return t == WALL_TILE or t == DOOR_TILE
+        return t in (WALL_TILE, DOOR_TILE, EXIT_TILE)
 
     def wall_hit_fraction(self, x1: float, y1: float, x2: float, y2: float) -> float | None:
-        """Return the fraction along a segment where it first touches a wall/door.
+        """Return the fraction along a segment where it first touches an opaque tile.
 
         At grid corners, check both neighboring tiles so sight cannot pass through
         a diagonal wall seam. Barriers remain transparent at eye level.

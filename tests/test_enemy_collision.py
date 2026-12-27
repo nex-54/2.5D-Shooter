@@ -70,8 +70,8 @@ def test_wandering_still_moves_through_clear_space(
             (BARRIER_TILE, "barrier"),
             (EXIT_TILE, "exit"),
         )
-        # Bosses only chase with line of sight; opaque tiles trigger wandering instead.
-        if enemy_type is not Boss or tile in (BARRIER_TILE, EXIT_TILE)
+        # Bosses only chase through sight lines. Only barriers let them see the player.
+        if enemy_type is not Boss or tile == BARRIER_TILE
     ],
 )
 def test_chasing_enemies_cannot_cross_solid_tiles(
