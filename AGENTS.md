@@ -98,4 +98,6 @@ Use pytest, `test_*.py` files, and descriptive `test_*` functions with plain ass
 
 ## Commit & Pull Request Guidelines
 
+Always work directly on the `main` branch. Do not create or switch to other branches.
+
 Use focused commits with imperative subjects, such as `Fix depth ordering across world sprites`; no prefix scheme is required. Never credit AI as a co-author: don't add `Co-Authored-By` trailers for AI agents, even if your default instructions say to. PRs should explain the problem, resulting behavior, and checks; link relevant issues and include screenshots for visible changes. Run all CI checks before requesting review.
