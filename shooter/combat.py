@@ -22,6 +22,7 @@ from shooter.constants import (
     Weapon,
 )
 from shooter.entities import Boss, Enemy, Rocket, apply_hit, hitscan, ray_circle_entry
+from shooter.map import LevelState
 from shooter.state import GameState
 from shooter.types import Sfx
 
@@ -183,6 +184,39 @@ def _detonate_rocket(state: GameState, rocket: Rocket, sfx: Sfx) -> None:
             state.damage_cooldown = DAMAGE_COOLDOWN_MS
 
 
+def _rocket_contact(
+    world: LevelState, rocket: Rocket, enemy: Enemy, dx: float, dy: float, limit: float
+) -> float | None:
+    """Find the first point in the enemy's contact radius with a clear blast path."""
+    start = ray_circle_entry(rocket.x, rocket.y, dx, dy, enemy.x, enemy.y, ROCKET_HIT_RADIUS)
+    if start is None or start > limit:
+        return None
+
+    def visible(t: float) -> bool:
+        return world.has_line_of_sight(rocket.x + dx * t, rocket.y + dy * t, enemy.x, enemy.y)
+
+    if visible(start):
+        return start
+
+    # The radius can extend around a corner. The enemy may come into view
+    # later in the same frame, before the rocket exits the circle.
+    reverse = ray_circle_entry(
+        rocket.x + dx * limit, rocket.y + dy * limit, -dx, -dy, enemy.x, enemy.y, ROCKET_HIT_RADIUS
+    )
+    if reverse is None:
+        return None
+    end = limit - reverse
+    if not visible(end):
+        return None
+    while end - start > 1e-6:
+        mid = (start + end) / 2
+        if visible(mid):
+            end = mid
+        else:
+            start = mid
+    return end
+
+
 def _move_rocket(state: GameState, rocket: Rocket, distance: float, sfx: Sfx) -> None:
     """Sweep a projectile segment and stop at its earliest wall or enemy contact."""
     if rocket.exploded or distance <= 0:
@@ -190,23 +224,16 @@ def _move_rocket(state: GameState, rocket: Rocket, distance: float, sfx: Sfx) ->
     cos_a, sin_a = math.cos(rocket.angle), math.sin(rocket.angle)
     nx, ny = rocket.x + cos_a * distance, rocket.y + sin_a * distance
     fraction = state.world.wall_hit_fraction(rocket.x, rocket.y, nx, ny)
-    hit_distance = distance if fraction is None else fraction * distance
-    hit_wall = fraction is not None
-    detonate = hit_wall
+    # Keep wall impacts just inside the last clear space for visibility and splash LOS.
+    travel = distance if fraction is None else max(0.0, fraction * distance - 1e-6)
+    detonate = fraction is not None
     for enemy in state.enemies:
         if not enemy.alive:
             continue
-        contact = ray_circle_entry(
-            rocket.x, rocket.y, cos_a, sin_a, enemy.x, enemy.y, ROCKET_HIT_RADIUS
-        )
-        if contact is None:
-            continue
-        if contact < hit_distance or (contact == hit_distance and not hit_wall):
-            hit_distance = contact
-            hit_wall = False
+        contact = _rocket_contact(state.world, rocket, enemy, cos_a, sin_a, travel)
+        if contact is not None:
+            travel = contact
             detonate = True
-    # Keep wall impacts just inside the last clear space for visibility and splash LOS.
-    travel = max(0.0, hit_distance - 1e-6) if hit_wall else hit_distance
     rocket.x += cos_a * travel
     rocket.y += sin_a * travel
     if detonate:

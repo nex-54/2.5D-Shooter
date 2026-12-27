@@ -8,7 +8,7 @@ import pytest
 from shooter.combat import update_rockets
 from shooter.constants import EXPLOSION_DURATION, PLAYER_MAX_HP, WEAPONS, Weapon
 from shooter.entities import Boss, Enemy, Rocket
-from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE
+from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE, WALL_TILE
 from shooter.state import GameState
 from shooter.types import Sfx
 from tests.support import SoundMocks, send_events
@@ -106,6 +106,29 @@ def test_near_corner_miss_and_barriers_remain_clear(
     state.rockets = [rocket]
     update_rockets(state, 50, sfx)
     assert not rocket.exploded
+
+
+@pytest.mark.parametrize("tile", (WALL_TILE, DOOR_TILE), ids=("wall", "door"))
+@pytest.mark.parametrize("dt", (16, 50, 250))
+def test_rocket_waits_for_a_clear_blast_path_around_a_corner(
+    tile: int, dt: int, sfx: Sfx, state: GameState
+) -> None:
+    state.world.maze[4][4] = tile
+    state.px, state.py = 3.5, 3.75
+    enemy = Enemy(5.05, 4.1)
+    state.enemies = [enemy]
+    rocket = Rocket(3.9, 3.75, 0)
+    state.rockets = [rocket]
+    # The radius starts at x=4.56, but the corner at (5, 4) shields the enemy
+    # until x=4.875. A long frame can cross the entire contact circle.
+    for _ in range(10):
+        update_rockets(state, dt, sfx)
+        if rocket.exploded:
+            break
+        assert state.hp == PLAYER_MAX_HP
+    assert rocket.exploded
+    assert rocket.x == pytest.approx(4.875, abs=1e-6)
+    assert not enemy.alive
 
 
 def test_enemy_contacts_are_swept_and_nearest_contact_wins(sfx: Sfx, state: GameState) -> None:
