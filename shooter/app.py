@@ -30,7 +30,6 @@ def main() -> None:
         big_font = pygame.freetype.SysFont("monospace", 48)
         sfx = init_sounds()
         textures = generate_textures()
-        sfx["music"].set_volume(0.10)
         sfx["music"].play(loops=-1, fade_ms=800)
 
         state = GameState()

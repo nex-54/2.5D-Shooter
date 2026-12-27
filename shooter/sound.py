@@ -12,7 +12,7 @@ from typing import get_args
 
 import pygame
 
-from shooter.constants import SAMPLE_RATE
+from shooter.constants import EFFECTS_VOLUME, MASTER_VOLUME, MUSIC_VOLUME, SAMPLE_RATE
 from shooter.types import Sfx, SoundName
 
 FOOTSTEP_SOUNDS: tuple[SoundName, SoundName] = ("step0", "step1")
@@ -26,10 +26,12 @@ class _SilentSound:
         pass
 
 
-def _make_sound(samples: list[float]) -> pygame.mixer.Sound:
-    """Create a pygame Sound from a list of 16-bit signed samples (mono)."""
+def _make_sound(samples: list[float], *, volume: float = EFFECTS_VOLUME) -> pygame.mixer.Sound:
+    """Apply the master volume to each sound's relative level before playback."""
     buf = array.array("h", [max(-32767, min(32767, int(s))) for s in samples])
-    return pygame.mixer.Sound(buffer=buf)
+    sound = pygame.mixer.Sound(buffer=buf)
+    sound.set_volume(MASTER_VOLUME * volume)
+    return sound
 
 
 def _synth_noise(duration: float, volume: float = 0.3, decay: bool = True) -> list[float]:
@@ -171,7 +173,7 @@ def init_sounds() -> Sfx:
     s = _synth_voice(0.3, lambda t, _: max(120 - t * 60, 50), tone=0.25, noise=0.15, fade=0.4)
     sounds["door_close"] = _make_sound(s)
 
-    sounds["music"] = _make_sound(_synth_music())
+    sounds["music"] = _make_sound(_synth_music(), volume=MUSIC_VOLUME)
 
     return sounds
 

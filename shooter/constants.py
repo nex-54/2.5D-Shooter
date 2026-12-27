@@ -31,6 +31,9 @@ FLOOR = (80, 70, 60)
 
 TEX_SIZE = 64
 SAMPLE_RATE = 22050
+MASTER_VOLUME = 0.20
+EFFECTS_VOLUME = 0.20
+MUSIC_VOLUME = 0.12
 
 
 def normalize_angle(angle: float) -> float:
