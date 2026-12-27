@@ -100,10 +100,10 @@ def test_losing_focus_pauses_and_drops_held_input(
     pressed: set[int], sfx: Sfx, state: GameState
 ) -> None:
     pressed.add(pygame.KSCAN_W)
-    state.mouse_held = True
+    state.mouse_held = state.fire_key_held = True
     send_events(state, sfx, pressed, pygame.event.Event(pygame.WINDOWFOCUSLOST))
     assert state.paused
-    assert not state.mouse_held
+    assert not state.fire_held
     assert pressed == set()
 
 
@@ -120,9 +120,9 @@ def test_losing_focus_on_game_over_drops_held_input(
     pressed: set[int], sfx: Sfx, state: GameState
 ) -> None:
     state.game_over = True
-    state.mouse_held = True
+    state.mouse_held = state.fire_key_held = True
     pressed.add(pygame.KSCAN_W)
     send_events(state, sfx, pressed, pygame.event.Event(pygame.WINDOWFOCUSLOST))
     assert not state.paused
-    assert not state.mouse_held
+    assert not state.fire_held
     assert pressed == set()

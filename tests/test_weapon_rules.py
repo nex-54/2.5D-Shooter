@@ -33,6 +33,10 @@ def fire(sounds: SoundMocks, state: GameState) -> None:
         update_combat(state, 0, sounds.sfx)
 
 
+def key_event(event_type: int, scancode: int) -> pygame.event.Event:
+    return pygame.event.Event(event_type, key=pygame.K_UNKNOWN, scancode=scancode)
+
+
 @pytest.mark.parametrize("weapon_id", tuple(Weapon), ids=weapon_name)
 def test_unowned_and_empty_weapons_cannot_deal_damage(
     weapon_id: Weapon, sounds: SoundMocks, state: GameState
@@ -99,6 +103,72 @@ def test_number_row_switches_weapons_on_any_keyboard_layout(
     switch = pygame.event.Event(pygame.KEYDOWN, key=ord("é"), scancode=pygame.KSCAN_2)
     send_events(state, sounds.sfx, set(), switch)
     assert state.weapon == Weapon.SHOTGUN
+
+
+@pytest.mark.parametrize(
+    ("scancode", "expected"),
+    (
+        (pygame.KSCAN_C, (Weapon.GATLING, Weapon.NUKE, Weapon.PISTOL)),
+        (pygame.KSCAN_Z, (Weapon.NUKE, Weapon.GATLING, Weapon.PISTOL)),
+    ),
+    ids=("next", "previous"),
+)
+def test_cycle_keys_step_through_owned_weapons_and_wrap(
+    scancode: int, expected: tuple[Weapon, ...], sounds: SoundMocks, state: GameState
+) -> None:
+    state.owned[Weapon.GATLING] = True
+    for weapon in expected:
+        # The keycode varies by layout; only the physical key matters.
+        send_events(state, sounds.sfx, set(), key_event(pygame.KEYDOWN, scancode))
+        assert state.weapon == weapon
+
+
+def test_fire_key_shoots_once_per_press(sounds: SoundMocks, state: GameState) -> None:
+    ammo = state.ammo[0]
+    send_events(state, sounds.sfx, set(), key_event(pygame.KEYDOWN, pygame.KSCAN_X))
+    update_combat(state, 1000, sounds.sfx)
+    assert state.ammo[0] == ammo - 1
+    sounds["pistol"].play.assert_called_once()
+
+
+def test_gatling_fires_until_both_fire_inputs_are_released(
+    sounds: SoundMocks, state: GameState
+) -> None:
+    state.owned[Weapon.GATLING] = True
+    state.switch_weapon(Weapon.GATLING)
+    interval = WEAPONS[Weapon.GATLING].fire_interval_ms
+    ammo = state.ammo[0]
+
+    send_events(state, sounds.sfx, set(), key_event(pygame.KEYDOWN, pygame.KSCAN_X))
+    update_combat(state, 0, sounds.sfx)
+    assert state.ammo[0] == ammo - 1
+
+    mouse_down = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1)
+    mouse_up = pygame.event.Event(pygame.MOUSEBUTTONUP, button=1)
+    send_events(state, sounds.sfx, set(), mouse_down, mouse_up)
+    update_combat(state, interval, sounds.sfx)
+    assert state.ammo[0] == ammo - 2
+
+    send_events(state, sounds.sfx, set(), mouse_down, key_event(pygame.KEYUP, pygame.KSCAN_X))
+    update_combat(state, interval, sounds.sfx)
+    assert state.ammo[0] == ammo - 3
+
+    send_events(state, sounds.sfx, set(), mouse_up)
+    update_combat(state, interval, sounds.sfx)
+    assert state.ammo[0] == ammo - 3
+
+
+@pytest.mark.parametrize("status", ("paused", "game_over"))
+def test_weapon_action_keys_do_nothing_outside_gameplay(
+    status: str, sounds: SoundMocks, state: GameState
+) -> None:
+    setattr(state, status, True)
+    ammo = state.ammo.copy()
+    for scancode in (pygame.KSCAN_X, pygame.KSCAN_Z):
+        send_events(state, sounds.sfx, set(), key_event(pygame.KEYDOWN, scancode))
+    assert state.weapon == Weapon.PISTOL
+    assert state.ammo == ammo
+    assert not state.fire_held
 
 
 @pytest.mark.parametrize("weapon_id", tuple(Weapon), ids=weapon_name)

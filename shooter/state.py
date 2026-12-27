@@ -62,7 +62,10 @@ class GameState:
             shooting     -- True while the firing animation is playing.
             weapon_cooldowns -- ms until each weapon can fire, including unequipped ones.
             shoot_timer  -- cooldown of the equipped weapon (ROF gate).
-            mouse_held   -- True while LMB is down (drives gatling auto-fire).
+            mouse_held   -- True while LMB is down.
+            fire_key_held-- True while X is down; tracked apart from LMB so releasing
+                            one doesn't stop the other. fire_held combines them
+                            and drives gatling auto-fire.
             gatling_spin -- barrel rotation angle (radians).
             gatling_speed-- barrel speed (rad/ms); coasts down after release.
 
@@ -128,7 +131,7 @@ class GameState:
 
         self.shooting = False
         self.weapon_cooldowns: list[int] = [0] * len(WEAPONS)
-        self.mouse_held = False
+        self.release_fire()
         self.gatling_spin = 0.0
         self.gatling_speed = 0.0
 
@@ -167,6 +170,24 @@ class GameState:
             return
         self.weapon = weapon
         self.shooting = False
+
+    def cycle_weapon(self, step: int) -> None:
+        """Equip the next (step=1) or previous (step=-1) owned weapon, wrapping around."""
+        for offset in range(1, len(Weapon)):
+            candidate = Weapon((self.weapon + step * offset) % len(Weapon))
+            if self.owned[candidate]:
+                self.switch_weapon(candidate)
+                return
+
+    @property
+    def fire_held(self) -> bool:
+        """True while any fire input is down."""
+        return self.mouse_held or self.fire_key_held
+
+    def release_fire(self) -> None:
+        """Drop every held fire input."""
+        self.mouse_held = False
+        self.fire_key_held = False
 
     def targeted_door(self) -> tuple[int, int] | None:
         """The door E would open: first solid tile ahead, closed or still closing."""

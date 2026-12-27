@@ -59,9 +59,10 @@ python -m shooter
 | Sprint | `Shift` |
 | Jump | `Space` |
 | Open door | `E` |
-| Fire | Left mouse button |
+| Fire | Left mouse button, or `X` |
 | Pistol / Shotgun / Gatling / Rockets | `1` / `2` / `3` / `4` |
 | Nuke | `0` |
+| Previous / next owned weapon | `Z` / `C` |
 | Restart (on death) | `R` |
 | Pause / resume | `Esc` (a click also resumes) |
 | Quit | `Q` while paused, `Esc` on the game-over screen |

@@ -18,8 +18,8 @@ Rendering uses `render_*.py`, `raycaster.py`, and `occlusion.py`. Shared definit
 
 `game.run_game` runs each frame as `input.handle_events` → `simulation.update_game` → `render_game.draw_frame`. `dt` is in milliseconds. Pause and game-over skip simulation.
 
-- Discrete actions (pause, weapon keys, fire, `E`, cheats) are handled in `handle_events`. Held movement keys are read in `update_player`. Held fire is tracked as `state.mouse_held`, which drives gatling auto-fire in `combat.update_combat`.
-- WASD, the number row, `E`, and `R` use **scancodes** so they work on any keyboard layout. Held WASD is tracked in `pressed_scancodes`; the others match `event.scancode` in `handle_events`. Arrows, Shift, and Space use `pygame.key.get_pressed()`. Cheat letters, `Esc`, and `Q` use keycodes (`event.key`), so cheats match the letters typed. Keep this split for new bindings.
+- Discrete actions (pause, weapon keys, fire, `E`, cheats) are handled in `handle_events`. Held movement keys are read in `update_player`. Held fire is tracked per input as `state.mouse_held` and `state.fire_key_held`; their combination, `state.fire_held`, drives gatling auto-fire in `combat.update_combat`.
+- WASD, the number row, `Z`/`X`/`C`, `E`, and `R` use **scancodes** so they work on any keyboard layout. Held WASD is tracked in `pressed_scancodes`; the others match `event.scancode` in `handle_events`. Arrows, Shift, and Space use `pygame.key.get_pressed()`. Cheat letters, `Esc`, and `Q` use keycodes (`event.key`), so cheats match the letters typed. Keep this split for new bindings.
 - `update_game` order is significant: player → combat → doors → enemies → rockets → pickups → `check_win_lose`. Rockets and pickups are skipped once `hp <= 0`, so lethal damage beats a pickup in the same frame.
 
 ### State and Lifecycle

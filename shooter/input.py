@@ -18,6 +18,7 @@ _WEAPON_KEYS = {
     pygame.KSCAN_4: Weapon.ROCKETS,
     pygame.KSCAN_0: Weapon.NUKE,
 }
+_WEAPON_CYCLE_KEYS = {pygame.KSCAN_Z: -1, pygame.KSCAN_C: 1}
 _CHEAT_BUFFER_SIZE = 5
 
 
@@ -53,14 +54,21 @@ def handle_events(state: GameState, sfx: Sfx, pressed_scancodes: set[int]) -> bo
                 new_weapon = _WEAPON_KEYS[event.scancode]
                 if state.owned[new_weapon]:
                     state.switch_weapon(new_weapon)
+            if event.scancode in _WEAPON_CYCLE_KEYS and not state.game_over:
+                state.cycle_weapon(_WEAPON_CYCLE_KEYS[event.scancode])
+            if event.scancode == pygame.KSCAN_X and not state.game_over:
+                state.fire_key_held = True
+                fire_weapon(state, sfx)
             if event.scancode == pygame.KSCAN_E and not state.game_over:
                 open_door(state, sfx)
         elif event.type == pygame.KEYUP:
             pressed_scancodes.discard(event.scancode)
+            if event.scancode == pygame.KSCAN_X:
+                state.fire_key_held = False
         elif event.type == pygame.WINDOWFOCUSLOST:
             # Key/button releases may happen outside our window, even after death.
             pressed_scancodes.clear()
-            state.mouse_held = False
+            state.release_fire()
             if not state.game_over:
                 _pause(state, pressed_scancodes)
                 ignore_mouse_motion = True
@@ -99,7 +107,7 @@ def _handle_cheat_key(state: GameState, key: int, sfx: Sfx) -> None:
 def _pause(state: GameState, pressed_scancodes: set[int]) -> None:
     """Freeze gameplay, dropping held input so nothing sticks on resume."""
     state.paused = True
-    state.mouse_held = False
+    state.release_fire()
     state.cheat_buffer = ""
     pressed_scancodes.clear()
 

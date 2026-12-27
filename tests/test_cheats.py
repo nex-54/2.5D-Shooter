@@ -45,7 +45,7 @@ def test_iddqd_toggles_only_after_the_complete_code_across_frames(
 def test_mistyped_codes_do_nothing_and_a_fresh_code_still_works(
     pressed: set[int], sounds: SoundMocks, state: GameState
 ) -> None:
-    type_code(pressed, sounds, state, "wasd" * 100 + "iddqxddidkfxa")
+    type_code(pressed, sounds, state, "wasd" * 100 + "iddqbddidkfba")
     assert not state.god_mode
     assert state.ammo == list(INITIAL_AMMO)
     assert len(state.cheat_buffer) <= 5

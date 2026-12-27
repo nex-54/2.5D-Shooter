@@ -100,7 +100,7 @@ def update_combat(state: GameState, dt: int, sfx: Sfx) -> None:
     if state.shoot_timer <= 0:
         state.shooting = False
 
-    if state.weapon == Weapon.GATLING and state.mouse_held and not state.game_over:
+    if state.weapon == Weapon.GATLING and state.fire_held and not state.game_over:
         state.gatling_speed = 0.08
         while _begin_shot(state, sfx):
             sfx["gatling"].play()
