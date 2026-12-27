@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 
 from shooter import map as gmap
@@ -26,7 +27,7 @@ from shooter.entities import (
     spawn_health_packs,
     spawn_weapon_pickups,
 )
-from shooter.map import LevelState
+from shooter.map import DOOR_TILE, FLOOR_TILE, LevelState
 from shooter.types import DoorAnimMap
 
 
@@ -148,9 +149,15 @@ class GameState:
         self.rockets: list[Rocket] = []
 
     def spawn_player(self) -> None:
-        """Stand the player at this level's spawn point, facing angle 0."""
+        """Face an open corridor, or a door if it is the only way out."""
         self.px, self.py = self.world.player_spawn
         self.pa = 0.0
+        for turn, (dx, dy) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+            tile = self.world.tile_at(self.px + dx, self.py + dy)
+            if tile in (FLOOR_TILE, DOOR_TILE):
+                self.pa = turn * math.pi / 2
+                if tile == FLOOR_TILE:
+                    break
         self.jump_vel = 0.0
         self.jump_height = 0.0
         self.on_ground = True

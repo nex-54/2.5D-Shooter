@@ -44,6 +44,24 @@ def test_barriers_leave_the_only_door_out_of_spawn_accessible() -> None:
     assert state.world.find_door_in_front(7.5, 3.5, math.pi / 2) == (7, 4)
 
 
+def test_spawn_faces_the_open_corridor_instead_of_the_east_wall() -> None:
+    state = GameState(seed=0)
+    start_level(state, 1)
+    assert state.pa == math.pi / 2
+
+
+def test_spawn_prefers_open_floor_but_can_face_a_door() -> None:
+    world = LevelState()
+    world.maze[1][1] = FLOOR_TILE
+    world.maze[2][1] = DOOR_TILE
+    state = GameState(seed=0)
+    state.enter_level(world, 1)
+    assert state.targeted_door() == (1, 2)
+    world.maze[1][2] = FLOOR_TILE
+    state.spawn_player()
+    assert state.pa == 0
+
+
 def reachable_before_boss(world: LevelState) -> set[tuple[int, int]]:
     """Explore jumpable tiles and doors the player can open from the approach side."""
     jump_peak = JUMP_VELOCITY**2 / (2 * GRAVITY)
