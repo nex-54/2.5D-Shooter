@@ -85,7 +85,9 @@ def draw_frame(
     """Draw one complete gameplay frame (3D view, sprites, HUD)."""
     eye = EYE_HEIGHT + state.jump_height
     walls = cast_rays(state.world, state.px, state.py, state.pa, state.door_anim)
-    draw_floor_ceiling(state.world, screen, state.px, state.py, state.pa, textures, eye)
+    draw_floor_ceiling(
+        state.world, screen, state.px, state.py, state.pa, textures, eye, walls=walls
+    )
     draw_3d(screen, walls, z_buffer, font, textures, eye, door_anim=state.door_anim)
     billboards = [Billboard("START", *state.world.player_spawn, (20, 20, 80))]
     if state.boss is not None and state.boss.alive:

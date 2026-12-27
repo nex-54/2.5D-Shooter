@@ -46,15 +46,29 @@ def draw_floor_ceiling(
     pa: float,
     textures: Textures | None,
     eye_height: float = EYE_HEIGHT,
+    *,
+    walls: list[WallColumn] | None = None,
 ) -> None:
-    """Render textured floor and ceiling as seen from eye_height."""
+    """Skip rows that the next wall pass will cover across the entire screen."""
     horizon = HEIGHT // 2
+    ceiling_end = floor_start = horizon
+    if walls is not None and len(walls) == WIDTH:
+        # The last hit is opaque even behind barriers and retracting doors.
+        # The farthest such wall has the shortest span. Match _draw_wall_slice's rounding.
+        farthest = max(w.bg_hits[-1].depth if w.bg_hits else w.depth for w in walls)
+        scale = HEIGHT / farthest
+        ceiling_end = max(0, round(horizon + (eye_height - 1.0) * scale))
+        floor_start = min(HEIGHT, round(horizon + eye_height * scale))
+        if ceiling_end == 0 and floor_start == HEIGHT:
+            return
 
-    if textures is not None:
-        _draw_fc_numpy(world, screen, px, py, pa, eye_height, textures)
-    else:
-        pygame.draw.rect(screen, CEIL, (0, 0, WIDTH, horizon))
-        pygame.draw.rect(screen, FLOOR, (0, horizon, WIDTH, HEIGHT - horizon))
+    if textures is None:
+        pygame.draw.rect(screen, CEIL, (0, 0, WIDTH, ceiling_end))
+        pygame.draw.rect(screen, FLOOR, (0, floor_start, WIDTH, HEIGHT - floor_start))
+        return
+
+    renderer = _floor_ceiling_renderer(textures)
+    renderer.draw(world, screen, px, py, pa, eye_height, ceiling_end, max(horizon + 1, floor_start))
 
 
 class _FloorCeilingRenderer:
@@ -104,6 +118,8 @@ class _FloorCeilingRenderer:
         py: float,
         pa: float,
         eye_height: float,
+        ceiling_end: int,
+        floor_start: int,
     ) -> None:
         horizon = HEIGHT // 2
         if eye_height != self.eye_height:
@@ -138,8 +154,8 @@ class _FloorCeilingRenderer:
         # Row-major traversal matches the surface layout and improves locality.
         pix = pygame.surfarray.pixels3d(screen).transpose(1, 0, 2)
         try:
-            for start, end, ceiling in ((0, horizon, True), (horizon + 1, HEIGHT, False)):
-                self._draw_rows(pix, start, end, ceiling, px, py, ray_x, ray_y)
+            self._draw_rows(pix, 0, ceiling_end, True, px, py, ray_x, ray_y)
+            self._draw_rows(pix, floor_start, HEIGHT, False, px, py, ray_x, ray_y)
         finally:
             del pix
 
@@ -201,20 +217,12 @@ class _FloorCeilingRenderer:
 _fc_renderer: _FloorCeilingRenderer | None = None
 
 
-def _draw_fc_numpy(
-    world: LevelState,
-    screen: pygame.Surface,
-    px: float,
-    py: float,
-    pa: float,
-    eye_height: float,
-    tex: Textures,
-) -> None:
-    """Render at full resolution with a cache bounded to one texture set."""
+def _floor_ceiling_renderer(tex: Textures) -> _FloorCeilingRenderer:
+    """Keep the cache bounded to one texture set."""
     global _fc_renderer
     if _fc_renderer is None or _fc_renderer.textures is not tex:
         _fc_renderer = _FloorCeilingRenderer(tex)
-    _fc_renderer.draw(world, screen, px, py, pa, eye_height)
+    return _fc_renderer
 
 
 _TEXTURE_NAMES = {EXIT_TILE: "exit", BARRIER_TILE: "barrier", DOOR_TILE: "door"}

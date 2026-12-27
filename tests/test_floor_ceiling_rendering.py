@@ -7,9 +7,12 @@ import pygame
 import pytest
 
 from shooter.constants import EYE_HEIGHT, HEIGHT, TEX_SIZE, WIDTH
-from shooter.map import LevelState
-from shooter.render_world import draw_floor_ceiling
-from shooter.types import Textures
+from shooter.map import BARRIER_TILE, DOOR_TILE, FLOOR_TILE, LevelState
+from shooter.occlusion import DepthBuffer
+from shooter.raycaster import cast_rays
+from shooter.render_world import draw_3d, draw_floor_ceiling
+from shooter.types import DoorAnimMap, Textures
+from tests.support import BACKGROUND
 
 
 @pytest.fixture
@@ -162,3 +165,33 @@ def test_reused_buffers_render_to_a_new_surface(textures: Textures, world: Level
         assert screen.get_at((512, 200))[:3] == (75, 90, 75), bits
         assert screen.get_at((411, 703))[:3] == (141, 71, 99), bits
         assert not screen.get_locked()
+
+
+def test_full_screen_wall_skips_all_floor_and_ceiling_rows(
+    screen: pygame.Surface, textures: Textures, world: LevelState
+) -> None:
+    world.maze[1][1] = FLOOR_TILE
+    walls = cast_rays(world, 1.5, 1.5, 0.0)
+    before = pygame.image.tobytes(screen, "RGB")
+    draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures, walls=walls)
+    assert pygame.image.tobytes(screen, "RGB") == before
+
+
+@pytest.mark.parametrize("eye", (EYE_HEIGHT, EYE_HEIGHT + 0.4), ids=("standing", "jumping"))
+def test_skipping_hidden_rows_preserves_view_through_partial_obstacles(
+    screen: pygame.Surface, textures: Textures, world: LevelState, depth: DepthBuffer, eye: float
+) -> None:
+    # Only the opening above the barrier and below the door reveals the far wall.
+    world.maze[5][2:8] = [FLOOR_TILE, BARRIER_TILE, DOOR_TILE, FLOOR_TILE, FLOOR_TILE, FLOOR_TILE]
+    world.door_positions = [(4, 5)]
+    doors: DoorAnimMap = {(4, 5): {"phase": "opening", "progress": 0.75, "timer": 0}}
+    walls = cast_rays(world, 2.5, 5.5, 0.0, doors)
+    screen.fill(BACKGROUND)
+    expected = screen.copy()
+    draw_floor_ceiling(world, expected, 2.5, 5.5, 0.0, textures, eye)
+    draw_floor_ceiling(world, screen, 2.5, 5.5, 0.0, textures, eye, walls=walls)
+    for row in (HEIGHT // 2 - 1, HEIGHT // 2 + 1):
+        assert screen.get_at((WIDTH // 2, row))[:3] == BACKGROUND
+    for target in (expected, screen):
+        draw_3d(target, walls, depth, None, None, eye, doors)
+    assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")
