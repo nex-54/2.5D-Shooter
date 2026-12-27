@@ -8,6 +8,7 @@ import array
 import math
 import random
 from collections.abc import Callable
+from typing import get_args
 
 import pygame
 
@@ -15,6 +16,14 @@ from shooter.constants import SAMPLE_RATE
 from shooter.types import Sfx, SoundName
 
 FOOTSTEP_SOUNDS: tuple[SoundName, SoundName] = ("step0", "step1")
+
+
+class _SilentSound:
+    def play(self, *, loops: int = 0, fade_ms: int = 0) -> None:
+        pass
+
+    def set_volume(self, value: float, /) -> None:
+        pass
 
 
 def _make_sound(samples: list[float]) -> pygame.mixer.Sound:
@@ -73,7 +82,11 @@ def _synth_voice(
 
 
 def init_sounds() -> Sfx:
-    """Generate all game sounds. Call after pygame.mixer.init()."""
+    """Generate game sounds if pygame.init() could open the audio device."""
+    if pygame.mixer.get_init() is None:
+        return dict.fromkeys(get_args(SoundName), _SilentSound())
+
+    pygame.mixer.set_num_channels(16)
     sounds: Sfx = {}
 
     for j, name in enumerate(FOOTSTEP_SOUNDS):

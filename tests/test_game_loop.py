@@ -8,7 +8,7 @@ import pygame.freetype
 import pytest
 
 from shooter import game
-from shooter.constants import PLAYER_MAX_HP, PLAYER_MOVE_SPEED
+from shooter.constants import PLAYER_MAX_HP, PLAYER_MOVE_SPEED, SAMPLE_RATE
 from shooter.entities import Enemy
 from shooter.state import GameState
 from shooter.types import Textures
@@ -35,6 +35,7 @@ def loop(screen: pygame.Surface) -> Iterator[MagicMock]:
         patch("shooter.game.pygame.event.clear", calls.clear_events),
         patch("shooter.game.pygame.key.get_pressed", calls.get_pressed),
         patch("shooter.game.pygame.display.flip", calls.present),
+        patch("shooter.game.pygame.mixer.get_init", return_value=(SAMPLE_RATE, -16, 1)),
         patch("shooter.game.pygame.mixer.pause", calls.pause_audio),
         patch("shooter.game.pygame.mixer.unpause", calls.resume_audio),
         patch("shooter.game.capture_mouse", calls.capture_mouse),

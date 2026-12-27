@@ -49,6 +49,8 @@ python shooter.py
 python -m shooter
 ```
 
+If Pygame cannot open an audio device, the game runs without music or sound effects.
+
 ## Controls
 
 | Action | Keys |

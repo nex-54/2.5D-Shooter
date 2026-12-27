@@ -23,8 +23,6 @@ def main() -> None:
         # SDL converts for the device instead of replaying them at the wrong speed.
         pygame.mixer.pre_init(SAMPLE_RATE, -16, 1, 512, allowedchanges=0)
         pygame.init()
-        pygame.mixer.init(SAMPLE_RATE, -16, 1, 512, allowedchanges=0)
-        pygame.mixer.set_num_channels(16)
         pygame.display.set_icon(generate_icon())
         screen = pygame.display.set_mode((WIDTH, HEIGHT))
         pygame.display.set_caption("2.5D Maze Shooter")

@@ -35,7 +35,16 @@ SoundName = Literal[
     "spider_hiss",
     "spider_die",
 ]
-Sfx = dict[SoundName, pygame.mixer.Sound]
+
+
+class Sound(Protocol):
+    """Playback operations shared by mixer sounds and the silent fallback."""
+
+    def play(self, *, loops: int = 0, fade_ms: int = 0) -> pygame.mixer.Channel | None: ...
+    def set_volume(self, value: float, /) -> None: ...
+
+
+Sfx = dict[SoundName, Sound]
 
 
 @dataclass

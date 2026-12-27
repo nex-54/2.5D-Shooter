@@ -9,10 +9,10 @@ from unittest.mock import patch
 import pytest
 
 
-def run_script(script: str) -> None:
+def run_script(script: str, *, audio_driver: str = "dummy") -> None:
     result = subprocess.run(
         [sys.executable, "-c", script],
-        env={**os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"},
+        env={**os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": audio_driver},
         capture_output=True,
         text=True,
         timeout=30,
@@ -45,6 +45,7 @@ draw_frame = game.draw_frame
 def draw(*args, **kwargs):
     global frames
     assert pygame.mixer.get_init() == (SAMPLE_RATE, -16, 1), pygame.mixer.get_init()
+    assert pygame.mixer.get_num_channels() == 16
     draw_frame(*args, **kwargs)
     frames += 1
     if frames == 3:
@@ -60,6 +61,39 @@ assert not pygame.get_init()
 assert not pygame.display.get_init()
 assert pygame.mixer.get_init() is None
 """)
+
+
+def test_unavailable_audio_allows_firing_pausing_and_resuming() -> None:
+    run_script(
+        """
+import pygame
+from unittest.mock import patch
+from shooter import app, game
+from shooter.constants import INITIAL_AMMO
+
+fire = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1)
+escape = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, scancode=pygame.KSCAN_ESCAPE)
+events = [[fire], [escape], [escape], [pygame.event.Event(pygame.QUIT)]]
+
+def draw(state, *args):
+    assert pygame.mixer.get_init() is None
+    assert state.ammo[0] == INITIAL_AMMO[0] - 1
+
+with (
+    patch.object(pygame.event, "get", side_effect=events),
+    patch.object(game, "draw_frame", side_effect=draw) as frames,
+    patch.object(game, "draw_pause_overlay", wraps=game.draw_pause_overlay) as pause,
+):
+    try:
+        app.main()
+    except SystemExit as exc:
+        assert exc.code in (None, 0), exc.code
+assert frames.call_count == 2
+pause.assert_called_once()
+assert not pygame.get_init()
+""",
+        audio_driver="unavailable",
+    )
 
 
 def test_startup_and_loop_failures_release_pygame_resources() -> None:
