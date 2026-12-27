@@ -26,6 +26,8 @@ from shooter.map import LevelState
 from shooter.state import GameState
 from shooter.types import Sfx
 
+_GATLING_SPEED = 0.08  # radians per millisecond
+
 
 def _begin_shot(state: GameState, sfx: Sfx) -> bool:
     """Gate every weapon and consume its ammo/cooldown in one place."""
@@ -54,10 +56,10 @@ def _hit(state: GameState, enemy: Enemy, sfx: Sfx, damage: int = 1) -> None:
         state.kills += 1
 
 
-def fire_weapon(state: GameState, sfx: Sfx) -> None:
-    """Fire click-operated weapons, respecting ownership, ammo, and cooldown."""
-    if state.weapon == Weapon.GATLING or not _begin_shot(state, sfx):
-        return
+def fire_weapon(state: GameState, sfx: Sfx) -> bool:
+    """Try one shot on a press or automatic repeat. Return whether it fired."""
+    if not _begin_shot(state, sfx):
+        return False
     if state.weapon == Weapon.PISTOL:
         sfx["pistol"].play()
         target = hitscan(state.world, state.enemies, state.px, state.py, state.pa)
@@ -78,6 +80,19 @@ def fire_weapon(state: GameState, sfx: Sfx) -> None:
             )
             if target is not None:
                 _hit(state, target, sfx)
+    elif state.weapon == Weapon.GATLING:
+        state.gatling_speed = _GATLING_SPEED
+        sfx["gatling"].play()
+        target = hitscan(
+            state.world,
+            state.enemies,
+            state.px,
+            state.py,
+            state.pa,
+            spread=state.rng.uniform(-GATLING_SPREAD, GATLING_SPREAD),
+        )
+        if target is not None:
+            _hit(state, target, sfx)
     elif state.weapon == Weapon.ROCKETS:
         sfx["rocket_fire"].play()
         rocket = Rocket(state.px, state.py, state.pa)
@@ -90,6 +105,7 @@ def fire_weapon(state: GameState, sfx: Sfx) -> None:
             if not e.alive or isinstance(e, Boss):
                 continue
             _hit(state, e, sfx, e.hp)
+    return True
 
 
 def update_combat(state: GameState, dt: int, sfx: Sfx) -> None:
@@ -102,19 +118,8 @@ def update_combat(state: GameState, dt: int, sfx: Sfx) -> None:
         state.shooting = False
 
     if state.weapon == Weapon.GATLING and state.fire_held and not state.game_over:
-        state.gatling_speed = 0.08
-        while _begin_shot(state, sfx):
-            sfx["gatling"].play()
-            target = hitscan(
-                state.world,
-                state.enemies,
-                state.px,
-                state.py,
-                state.pa,
-                spread=state.rng.uniform(-GATLING_SPREAD, GATLING_SPREAD),
-            )
-            if target is not None:
-                _hit(state, target, sfx)
+        state.gatling_speed = _GATLING_SPEED
+        while fire_weapon(state, sfx):
             next_shot += WEAPONS[Weapon.GATLING].fire_interval_ms
             state.shoot_timer = max(0, next_shot)
             if next_shot > 0:

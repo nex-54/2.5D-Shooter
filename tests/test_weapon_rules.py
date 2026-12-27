@@ -29,8 +29,6 @@ def state(state: GameState) -> GameState:
 
 def fire(sounds: SoundMocks, state: GameState) -> None:
     send_events(state, sounds.sfx, set(), pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1))
-    if state.weapon == Weapon.GATLING:
-        update_combat(state, 0, sounds.sfx)
 
 
 def key_event(event_type: int, scancode: int) -> pygame.event.Event:
@@ -129,6 +127,29 @@ def test_fire_key_shoots_once_per_press(sounds: SoundMocks, state: GameState) ->
     update_combat(state, 1000, sounds.sfx)
     assert state.ammo[0] == ammo - 1
     sounds["pistol"].play.assert_called_once()
+
+
+@pytest.mark.parametrize("keyboard", (True, False), ids=("key", "mouse"))
+def test_quick_gatling_tap_fires_once_even_with_both_events_in_one_frame(
+    keyboard: bool, sounds: SoundMocks, state: GameState
+) -> None:
+    state.owned[Weapon.GATLING] = True
+    state.switch_weapon(Weapon.GATLING)
+    ammo = state.ammo[0]
+    if keyboard:
+        down = key_event(pygame.KEYDOWN, pygame.KSCAN_X)
+        up = key_event(pygame.KEYUP, pygame.KSCAN_X)
+    else:
+        down = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1)
+        up = pygame.event.Event(pygame.MOUSEBUTTONUP, button=1)
+    send_events(state, sounds.sfx, set(), down, up)
+    assert not state.fire_held
+    assert state.ammo[0] == ammo - 1
+    update_combat(state, 16, sounds.sfx)
+    send_events(state, sounds.sfx, set(), down, up)
+    update_combat(state, 100, sounds.sfx)
+    assert state.ammo[0] == ammo - 1
+    sounds["gatling"].play.assert_called_once()
 
 
 def test_gatling_fires_until_both_fire_inputs_are_released(
