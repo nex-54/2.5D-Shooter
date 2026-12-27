@@ -18,6 +18,7 @@ from shooter.constants import (
     Weapon,
 )
 from shooter.map import EXIT_TILE, FLOOR_TILE, MAP_H, MAP_W, LevelState, start_distance
+from shooter.navigation import Navigation
 from shooter.types import Sfx, SoundName
 
 
@@ -133,7 +134,14 @@ class Enemy:
         self.moving = False
         self.attacking = False
 
-    def update(self, world: LevelState, px: float, py: float, dt: int) -> None:
+    def update(
+        self,
+        world: LevelState,
+        px: float,
+        py: float,
+        dt: int,
+        navigation: Navigation | None = None,
+    ) -> None:
         if not self.alive:
             return
         if self.damage_timer > 0:
@@ -145,38 +153,30 @@ class Enemy:
         self.moving = False
         self.attacking = False
 
-        dx = px - self.x
-        dy = py - self.y
-        dist = math.hypot(dx, dy)
-
+        dist = math.hypot(px - self.x, py - self.y)
         if not self.always_alert:
-            if dist < self.detect_range and world.has_line_of_sight(self.x, self.y, px, py):
-                self.alert = True
+            if not self.alert and dist < self.detect_range:
+                self.alert = world.has_line_of_sight(self.x, self.y, px, py)
             elif dist > self.lose_range:
                 self.alert = False
 
-        if self.alert:
-            if dist < self.attack_range and world.has_line_of_sight(self.x, self.y, px, py):
-                self.attacking = True
-                return
-            should_chase = dist < self.chase_range
-            if should_chase and (
-                not self.chase_requires_los or world.has_line_of_sight(self.x, self.y, px, py)
-            ):
-                self.moving = True
-                dx /= dist
-                dy /= dist
-                speed = self.speed * dt
-                nx = self.x + dx * speed
-                ny = self.y + dy * speed
-                if not _blocks_enemy(world, nx, self.y):
-                    self.x = nx
-                if not _blocks_enemy(world, self.x, ny):
-                    self.y = ny
-            else:
-                self._wander(world, dt)
-        else:
+        if not self.alert:
             self._wander(world, dt)
+            return
+        if dist < self.attack_range and world.has_line_of_sight(self.x, self.y, px, py):
+            self.attacking = True
+            return
+        if dist >= self.chase_range or (
+            self.chase_requires_los and not world.has_line_of_sight(self.x, self.y, px, py)
+        ):
+            self._wander(world, dt)
+            return
+
+        if navigation is None:
+            navigation = Navigation(world, px, py)
+        old_x, old_y = self.x, self.y
+        self.x, self.y = navigation.advance(self.x, self.y, self.speed * dt)
+        self.moving = self.x != old_x or self.y != old_y
 
     def _wander(self, world: LevelState, dt: int) -> None:
         """Random wandering behavior."""

@@ -23,6 +23,7 @@ from shooter.constants import (
 )
 from shooter.entities import Boss, Enemy, Rocket, apply_hit, hitscan, ray_circle_entry
 from shooter.map import LevelState
+from shooter.navigation import Navigation
 from shooter.state import GameState
 from shooter.types import Sfx
 
@@ -136,8 +137,9 @@ def update_enemies(state: GameState, dt: int, sfx: Sfx) -> None:
         state.damage_cooldown -= dt
     if state.spawn_grace > 0:
         state.spawn_grace -= dt
+    navigation = Navigation(state.world, state.px, state.py)
     for e in state.enemies:
-        e.update(state.world, state.px, state.py, dt)
+        e.update(state.world, state.px, state.py, dt, navigation)
         if (
             e.alive
             and state.hp > 0

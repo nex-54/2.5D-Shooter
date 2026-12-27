@@ -134,6 +134,10 @@ class LevelState:
         """Whether the entire segment is clear, including corner contacts."""
         return self.wall_hit_fraction(x1, y1, x2, y2) is None
 
+    def has_clear_path(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """Test enemy movement along a segment. Barriers and exits block the path."""
+        return self._first_tile_hit(x1, y1, x2, y2, self.is_solid) is None
+
     def find_door_in_front(
         self, px: float, py: float, pa: float, max_range: float = 2.5
     ) -> tuple[int, int] | None:
