@@ -282,8 +282,15 @@ def _place_barriers(
                 continue
             candidates.append((c, r))
     rng.shuffle(candidates)
-    for c, r in candidates[:count]:
+    # Filter after shuffling so unaffected seeds keep their layout and spawns.
+    for c, r in candidates:
+        if count == 0:
+            break
+        # A barrier blocks door targeting even when the player is standing on it.
+        if DOOR_TILE in (grid[r][c - 1], grid[r][c + 1], grid[r - 1][c], grid[r + 1][c]):
+            continue
         grid[r][c] = BARRIER_TILE
+        count -= 1
 
 
 def generate_level(level: int, rng: random.Random) -> LevelState:

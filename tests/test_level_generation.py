@@ -1,5 +1,6 @@
 """Generated levels own their data and preserve supplies as difficulty increases."""
 
+import math
 import random
 from collections import Counter, deque
 from collections.abc import Iterator
@@ -30,6 +31,15 @@ def preserve_random_state() -> Iterator[None]:
         yield
     finally:
         random.setstate(rng_state)
+
+
+def test_barriers_leave_the_only_door_out_of_spawn_accessible() -> None:
+    state = GameState(seed=2415)
+    start_level(state, 1)
+    # The only southbound corridor used to have a barrier at (7, 3).
+    # Even standing on it, the interaction ray hit the barrier before the door.
+    assert state.world.tile_at(7, 3) == FLOOR_TILE
+    assert state.world.find_door_in_front(7.5, 3.5, math.pi / 2) == (7, 4)
 
 
 # Level 1 opens fewer extra walls, 10 fits every requested enemy, and 60 overflows the
