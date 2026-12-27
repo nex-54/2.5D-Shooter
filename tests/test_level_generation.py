@@ -9,6 +9,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from shooter.constants import (
+    GRAVITY,
+    JUMP_VELOCITY,
     SPAWN_ENEMY_MIN_DIST,
     SPAWN_HEALTH_PACK_COUNT,
     SPAWN_REGULAR_COUNT,
@@ -17,7 +19,7 @@ from shooter.constants import (
     SPAWN_WEAPON_PICKUP_COUNT,
 )
 from shooter.entities import PICKUP_WEAPONS, Boss, Enemy, Scout, Spider
-from shooter.map import DOOR_TILE, FLOOR_TILE, MAP_H, MAP_W, WALL_TILE
+from shooter.map import BARRIER_TILE, DOOR_TILE, FLOOR_TILE, LevelState
 from shooter.simulation import update_doors
 from shooter.state import GameState, start_level
 from shooter.textures import generate_textures
@@ -42,6 +44,36 @@ def test_barriers_leave_the_only_door_out_of_spawn_accessible() -> None:
     assert state.world.find_door_in_front(7.5, 3.5, math.pi / 2) == (7, 4)
 
 
+def reachable_before_boss(world: LevelState) -> set[tuple[int, int]]:
+    """Explore jumpable tiles and doors the player can open from the approach side."""
+    jump_peak = JUMP_VELOCITY**2 / (2 * GRAVITY)
+    start = (int(world.player_spawn[0]), int(world.player_spawn[1]))
+    seen = {start}
+    pending = deque([start])
+    while pending:
+        x, y = pending.popleft()
+        for col, row in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if (col, row) in seen:
+                continue
+            if world.tile_at(col, row) == DOOR_TILE:
+                angle = math.atan2(row - y, col - x)
+                if world.find_door_in_front(x + 0.5, y + 0.5, angle) != (col, row):
+                    continue
+            elif world.is_blocked(col, row, jump_peak):
+                continue
+            seen.add((col, row))
+            pending.append((col, row))
+    return seen
+
+
+def test_reachability_distinguishes_jumping_from_opening_a_door() -> None:
+    world = LevelState()
+    world.maze[1][1:5] = [FLOOR_TILE, BARRIER_TILE, DOOR_TILE, FLOOR_TILE]
+    assert reachable_before_boss(world) == {(1, 1), (2, 1)}
+    world.maze[1][2] = FLOOR_TILE
+    assert (4, 1) in reachable_before_boss(world)
+
+
 # Level 1 opens fewer extra walls, 10 fits every requested enemy, and 60 overflows the
 # free cells; any higher level only overflows further.
 @pytest.mark.parametrize("level", (1, 10, 60))
@@ -53,27 +85,16 @@ def test_seeded_levels_have_reachable_unique_spawns_and_reserved_supplies(
     start_level(state, level)
     world = state.world
     start = tuple(int(v) for v in world.player_spawn)
-    seen = {start}
-    pending = deque([start])
-    while pending:
-        x, y = pending.popleft()
-        for cell in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            col, row = cell
-            # Doors can be opened and barriers jumped.
-            if (
-                0 <= col < MAP_W
-                and 0 <= row < MAP_H
-                and world.maze[row][col] != WALL_TILE
-                and cell not in seen
-            ):
-                seen.add(cell)
-                pending.append(cell)
+    seen = reachable_before_boss(world)
     entities = [*state.enemies, *state.health_packs, *state.weapon_pickups]
     positions = [(int(e.x), int(e.y)) for e in entities]
     assert len(positions) == len(set(positions))
     assert all((world.maze[y][x] == FLOOR_TILE for x, y in positions))
     assert all((pos in seen for pos in positions))
-    assert world.exit_pos in seen
+    ex, ey = world.exit_pos
+    assert (ex, ey) not in seen
+    assert any(abs(x - ex) + abs(y - ey) == 1 for x, y in seen)
+    assert not world.is_blocked(ex, ey, 0, exit_open=True)
     assert len(state.health_packs) == SPAWN_HEALTH_PACK_COUNT
     assert len(state.weapon_pickups) == SPAWN_WEAPON_PICKUP_COUNT
     assert {p.weapon_type for p in state.weapon_pickups} == set(PICKUP_WEAPONS)
