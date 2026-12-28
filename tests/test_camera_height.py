@@ -97,6 +97,15 @@ def test_walls_at_arms_length_fill_the_view_with_bounded_scaling(
     assert (pixels[..., 0] > 0).all()
     assert (pixels[..., 1:] == 0).all()
     assert max((height for _, height in sizes)) <= 2 * HEIGHT
+    # All rays use the same source strip at the same height and shade.
+    assert len(sizes) == 1
+
+    # Reuse ends at the frame boundary, even if the texture object stays the same.
+    column.fill((0, 200, 0))
+    draw_3d(screen, walls, DepthBuffer(), textures, JUMP_PEAK)
+    pixels = pygame.surfarray.array3d(screen)
+    assert (pixels[..., 1] > 0).all()
+    assert (pixels[..., ::2] == 0).all()
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,8 @@ Consumes raycast output (from raycaster.cast_rays) and the textures dict
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from functools import lru_cache
 
 import numpy as np
 import pygame
@@ -19,7 +21,6 @@ from shooter.constants import (
     FLOOR,
     HALF_VIEW_WIDTH,
     HEIGHT,
-    NUM_RAYS,
     TEX_SIZE,
     WIDTH,
 )
@@ -55,7 +56,7 @@ def draw_floor_ceiling(
     if walls is not None and len(walls) == WIDTH:
         # The last hit is opaque even behind barriers and retracting doors.
         # Match _draw_wall_slice's rounding.
-        scale = HEIGHT / np.array([w.bg_hits[-1].depth if w.bg_hits else w.depth for w in walls])
+        scale = HEIGHT / np.array([w.opaque_depth for w in walls])
         tops = np.rint(horizon + (eye_height - 1.0) * scale)
         bottoms = np.rint(horizon + eye_height * scale)
 
@@ -224,17 +225,30 @@ def _floor_ceiling_renderer(tex: Textures, screen: pygame.Surface) -> _FloorCeil
 
 
 _TEXTURE_NAMES = {EXIT_TILE: "exit", BARRIER_TILE: "barrier", DOOR_TILE: "door"}
+# Overlap the following column by one pixel at wall edges, as in the untextured pass.
+_STRIP_WIDTH = 2
+type _ScaleStrip = Callable[[pygame.Surface, int, int, int, int], pygame.Surface]
+
+
+def _scale_strip(
+    strip: pygame.Surface, first: int, last: int, height: int, shade: int
+) -> pygame.Surface:
+    if first or last != TEX_SIZE:
+        strip = strip.subsurface((0, first, 1, last - first))
+    scaled = pygame.transform.scale(strip, (_STRIP_WIDTH, height))
+    scaled.fill((shade, shade, shade), special_flags=pygame.BLEND_RGB_MULT)
+    return scaled
 
 
 def _draw_wall_slice(
     screen: pygame.Surface,
     x: int,
-    width: int,
     hit: WallColumn | BgHit,
     z_buffer: DepthBuffer,
     eye_height: float,
     tex: Textures | None,
     door_anim: DoorAnimMap | None,
+    scale_strip: _ScaleStrip,
 ) -> None:
     depth, offset, side, hit_tile = hit.depth, hit.offset, hit.side, hit.tile
     door_progress = 0.0
@@ -263,11 +277,7 @@ def _draw_wall_slice(
         y = round(tex_top)
 
     if hit_tile == BARRIER_TILE or door_progress > 0:
-        z_buffer.block_column(x, width, depth, y, bottom)
-    else:
-        # Full walls also separate the ceiling/floor beyond them. Their columns
-        # stay opaque even when a tall sprite extends past the projected wall.
-        z_buffer.block_column(x, width, depth)
+        z_buffer.block_column(x, 1, depth, y, bottom)
 
     vis_top = max(0, y)
     vis_bot = min(HEIGHT, bottom)
@@ -278,6 +288,7 @@ def _draw_wall_slice(
         strip: pygame.Surface = cols[tx]
         slab_px = slab_h * scale
         if slab_px <= 2 * HEIGHT:
+            first, last = 0, TEX_SIZE
             strip_top, strip_bot = round(tex_top), bottom
         else:
             # Scale only the texels that reach the screen; a wall just in front
@@ -285,15 +296,16 @@ def _draw_wall_slice(
             texel_h = slab_px / TEX_SIZE
             first = max(0, int((vis_top - tex_top) / texel_h))
             last = min(TEX_SIZE, math.ceil((vis_bot - tex_top) / texel_h))
-            strip = strip.subsurface((0, first, 1, last - first))
             strip_top = round(tex_top + first * texel_h)
             strip_bot = round(tex_top + last * texel_h)
-        scaled = pygame.transform.scale(strip, (width, max(strip_bot, vis_bot) - strip_top))
-        scaled.fill((shade, shade, shade), special_flags=pygame.BLEND_RGB_MULT)
-        screen.blit(scaled, (x, vis_top), area=(0, vis_top - strip_top, width, vis_bot - vis_top))
+        height = max(strip_bot, vis_bot) - strip_top
+        scaled = scale_strip(strip, first, last, height, shade)
+        screen.blit(
+            scaled, (x, vis_top), area=(0, vis_top - strip_top, _STRIP_WIDTH, vis_bot - vis_top)
+        )
     else:
         color = (shade, shade // 2 + 40, shade // 3 + 20)
-        pygame.draw.rect(screen, color, (x, vis_top, width, vis_bot - vis_top))
+        pygame.draw.rect(screen, color, (x, vis_top, _STRIP_WIDTH, vis_bot - vis_top))
 
 
 def draw_3d(
@@ -305,12 +317,13 @@ def draw_3d(
     door_anim: DoorAnimMap | None = None,
 ) -> None:
     """Render walls and record the depth of their visible vertical spans."""
-    col_w = max(WIDTH // NUM_RAYS, 1)
-    z_buffer.clear()
-    for i, wall in enumerate(walls):
-        x = i * col_w
+    # Nearby columns often share texels, height and shade. Keep at most two
+    # textures' worth of strips and release them at the end of this frame.
+    scale_strip = lru_cache(maxsize=2 * TEX_SIZE)(_scale_strip)
+    z_buffer.start_frame(walls)
+    for x, wall in enumerate(walls):
         # Paint every background obstacle, then the foreground. The same spans
         # drive sprite clipping, including stacked barriers and animated doors.
         for hit in reversed(wall.bg_hits):
-            _draw_wall_slice(screen, x, col_w + 1, hit, z_buffer, eye_height, textures, door_anim)
-        _draw_wall_slice(screen, x, col_w + 1, wall, z_buffer, eye_height, textures, door_anim)
+            _draw_wall_slice(screen, x, hit, z_buffer, eye_height, textures, door_anim, scale_strip)
+        _draw_wall_slice(screen, x, wall, z_buffer, eye_height, textures, door_anim, scale_strip)

@@ -10,6 +10,7 @@ import pygame
 from numpy.typing import NDArray
 
 from shooter.constants import HEIGHT, WIDTH
+from shooter.types import WallColumn
 
 
 class DepthBuffer:
@@ -20,6 +21,12 @@ class DepthBuffer:
 
     def clear(self) -> None:
         self.pixels.fill(np.inf)
+
+    def start_frame(self, walls: list[WallColumn]) -> None:
+        """Fill all rows with the opaque wall depths before clipping partial obstacles."""
+        depths = np.array([wall.opaque_depth for wall in walls], dtype=np.float32)
+        self.pixels[: len(walls)] = depths[:, None]
+        self.pixels[len(walls) :] = np.inf
 
     def block_column(
         self, x: int, width: int, depth: float, top: int = 0, bottom: int = HEIGHT

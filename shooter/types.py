@@ -126,3 +126,8 @@ class WallColumn(NamedTuple):
     tile: int
     bg_hits: tuple[BgHit, ...]
     tile_coords: tuple[int, int]
+
+    @property
+    def opaque_depth(self) -> float:
+        """Depth of the full wall behind any barriers or moving doors."""
+        return self.bg_hits[-1].depth if self.bg_hits else self.depth
