@@ -190,6 +190,23 @@ def test_attackers_step_apart_when_they_overlap(state: GameState, sfx: Sfx) -> N
     assert far.x - near.x >= ENEMY_SPACING / 2
 
 
+def test_attackers_on_the_same_spot_separate_without_entering_walls(
+    state: GameState, sfx: Sfx
+) -> None:
+    state.px, state.py = 3.5, 5.5
+    state.world.maze[5][5] = WALL_TILE
+    first, second = Enemy(4.99, 5.5), Enemy(4.99, 5.5)
+    state.enemies = [first, second]
+
+    for _ in range(20):
+        update_enemies(state, 16, sfx)
+        assert not state.world.is_solid(second.x, second.y)
+
+    assert first.attacking and second.attacking
+    assert (first.x, first.y) == (4.99, 5.5)
+    assert math.hypot(second.x - first.x, second.y - first.y) >= ENEMY_SPACING / 2
+
+
 def test_chase_cannot_cut_through_diagonally_touching_walls(world: LevelState) -> None:
     world.maze[5][4] = world.maze[4][5] = WALL_TILE
     enemy = Enemy(4.999, 4.999)

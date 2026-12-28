@@ -70,7 +70,10 @@ class Navigation:
         # Follow the outline of the group in the way. Changing sides before getting
         # past it would leave a blocked enemy pacing back and forth.
         stride = math.hypot(dx, dy)
-        away = [((x - ox) / gap * stride, (y - oy) / gap * stride) for gap, ox, oy in others]
+        away = [
+            ((x - ox) / gap * stride, (y - oy) / gap * stride) if gap else (dx, dy)
+            for gap, ox, oy in others
+        ]
         onward = 1 if away[0][0] * dy >= away[0][1] * dx else -1
         for turn in (side,) if side else (onward, -onward):
             for away_x, away_y in away:
@@ -97,8 +100,13 @@ class Navigation:
         if not others or others[0][0] >= ENEMY_SPACING / 2:
             return x, y
         gap, ox, oy = others[0]
-        away_x, away_y = (x - ox) / gap * distance, (y - oy) / gap * distance
-        for step_x, step_y in ((away_x, away_y), (-away_y, away_x), (away_y, -away_x)):
+        if gap == 0:
+            # No separation vector yet. Try each direction in a deterministic order.
+            steps = ((distance, 0.0), (0.0, distance), (-distance, 0.0), (0.0, -distance))
+        else:
+            away_x, away_y = (x - ox) / gap * distance, (y - oy) / gap * distance
+            steps = ((away_x, away_y), (-away_y, away_x), (away_y, -away_x))
+        for step_x, step_y in steps:
             nx, ny = x + step_x, y + step_y
             widens = all(math.hypot(nx - ox, ny - oy) > gap for _, ox, oy in others)
             if widens and self.world.has_clear_path(x, y, nx, ny):
@@ -106,8 +114,8 @@ class Navigation:
         return x, y
 
     def _others_near(self, x: float, y: float, distance: float) -> list[Neighbor]:
-        """Enemies a step of this length could crowd, nearest first, at gaps above zero."""
-        gaps = ((math.hypot(x - ox, y - oy) or 1e-9, ox, oy) for ox, oy in self.occupied)
+        """Enemies a step of this length could crowd, nearest first."""
+        gaps = ((math.hypot(x - ox, y - oy), ox, oy) for ox, oy in self.occupied)
         return sorted(other for other in gaps if other[0] < ENEMY_SPACING + distance)
 
 
