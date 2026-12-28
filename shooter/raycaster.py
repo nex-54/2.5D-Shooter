@@ -10,6 +10,7 @@ from shooter.constants import HALF_VIEW_WIDTH, NUM_RAYS
 from shooter.map import (
     BARRIER_TILE,
     DOOR_TILE,
+    FLOOR_TILE,
     MAP_H,
     MAP_W,
     LevelState,
@@ -37,6 +38,7 @@ def cast_rays(
     if door_anim is None:
         door_anim = {}
     walls: list[WallColumn] = []
+    tile_at_cell = world.tile_at_cell
     forward_x = _FAR_DEPTH * math.cos(pa)
     forward_y = _FAR_DEPTH * math.sin(pa)
     for across in _PLANE_OFFSETS:
@@ -44,10 +46,12 @@ def cast_rays(
         dy = forward_y + forward_x * across
         hits: list[BgHit] = []
         for fraction, col, row, side in grid_crossings(px, py, px + dx, py + dy):
-            if not world.is_solid(col, row):
+            # Grid traversal already resolved the cell. Read it once for both
+            # the solid-tile check and the texture/animation lookup.
+            tile = tile_at_cell(col, row)
+            if tile == FLOOR_TILE:
                 continue
             coords = (col, row)
-            tile = world.tile_at(col, row)
             depth = max(fraction * _FAR_DEPTH, 0.0001)
             offset = (py + fraction * dy if side == 0 else px + fraction * dx) % 1
             if _is_partial(tile, coords, door_anim):

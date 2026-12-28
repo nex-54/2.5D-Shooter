@@ -85,9 +85,12 @@ class LevelState:
 
     def tile_at(self, x: float, y: float) -> int:
         """Return the tile value at world position (x, y)."""
-        mx, my = math.floor(x), math.floor(y)
-        if 0 <= mx < MAP_W and 0 <= my < MAP_H:
-            return self.maze[my][mx]
+        return self.tile_at_cell(math.floor(x), math.floor(y))
+
+    def tile_at_cell(self, col: int, row: int) -> int:
+        """Look up an already resolved grid cell, treating the exterior as wall."""
+        if 0 <= col < MAP_W and 0 <= row < MAP_H:
+            return self.maze[row][col]
         return WALL_TILE
 
     def is_blocked(self, x: float, y: float, jump_h: float, exit_open: bool = False) -> bool:
@@ -104,8 +107,9 @@ class LevelState:
         return False
 
     def is_solid(self, x: float, y: float) -> bool:
-        """Check if a tile blocks rays and enemies (walls, exit, barrier, and door tiles).
-        Even an unlocked exit looks like a closed door, so an enemy inside would be invisible."""
+        """Check if a tile blocks enemies and door targeting (walls, exit, barrier, and door tiles).
+        Even an unlocked exit looks like a closed door, so an enemy inside would be invisible.
+        raycaster.cast_rays applies the same rule to the tiles it reads."""
         return self.tile_at(x, y) != FLOOR_TILE
 
     def blocks_sight(self, x: float, y: float) -> bool:

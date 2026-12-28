@@ -53,7 +53,7 @@ def draw_floor_ceiling(
     tops = bottoms = np.full(WIDTH, horizon, dtype=np.float64)
     if walls is not None and len(walls) == WIDTH:
         # The last hit is opaque even behind barriers and retracting doors.
-        # Match _draw_wall_slice's rounding.
+        # Match _project_wall_slice's rounding.
         scale = HEIGHT / np.array([w.opaque_depth for w in walls])
         tops = np.rint(horizon + (eye_height - 1.0) * scale)
         bottoms = np.rint(horizon + eye_height * scale)
@@ -216,41 +216,39 @@ def _floor_ceiling_renderer(tex: Textures, screen: pygame.Surface) -> _FloorCeil
 
 
 _TEXTURE_NAMES = {EXIT_TILE: "exit", BARRIER_TILE: "barrier", DOOR_TILE: "door"}
-# Overlap the following column by one pixel at wall edges.
-_STRIP_WIDTH = 2
-type _ScaleStrip = Callable[[pygame.Surface, int, int, int, int], pygame.Surface]
+type _ShadeStrip = Callable[[pygame.Surface, int, int, int], pygame.Surface]
+# Shaded texels, scaled height, destination row, rows to skip, rows to copy.
+type _WallSlice = tuple[pygame.Surface, int, int, int, int]
 
 
-def _scale_strip(
-    strip: pygame.Surface, first: int, last: int, height: int, shade: int
-) -> pygame.Surface:
+def _shade_strip(strip: pygame.Surface, shade: int, first: int, last: int) -> pygame.Surface:
+    # Nearest-neighbor scaling repeats texels, so shade each source texel just once.
     if first or last != TEX_SIZE:
         strip = strip.subsurface((0, first, 1, last - first))
-    scaled = pygame.transform.scale(strip, (_STRIP_WIDTH, height))
-    scaled.fill((shade, shade, shade), special_flags=pygame.BLEND_RGB_MULT)
-    return scaled
+    shaded = strip.copy()
+    # Unlike scaling, copying keeps the source clip and can re-enable pixel alpha.
+    shaded.set_clip(None)
+    if strip.get_masks()[3] and strip.get_alpha() is None:
+        shaded.set_alpha(None)
+    shaded.fill((shade, shade, shade), special_flags=pygame.BLEND_RGB_MULT)
+    return shaded
 
 
-def _draw_wall_slice(
-    screen: pygame.Surface,
+def _project_wall_slice(
     x: int,
     hit: WallColumn | BgHit,
     z_buffer: DepthBuffer,
     eye_height: float,
     tex: Textures,
     door_anim: DoorAnimMap | None,
-    scale_strip: _ScaleStrip,
-) -> None:
+    shade_strip: _ShadeStrip,
+) -> _WallSlice | None:
     depth, offset, side, hit_tile = hit.depth, hit.offset, hit.side, hit.tile
     door_progress = 0.0
     if hit_tile == DOOR_TILE and door_anim is not None:
         anim = door_anim.get(hit.tile_coords)
         if anim is not None:
             door_progress = anim["progress"]
-
-    shade = max(30, 255 - int(depth * 18))
-    if side == 1:
-        shade = int(shade * 0.7)
 
     # Project world heights (floor 0, ceiling 1) from the eye to screen rows.
     # Barriers stand on the floor. Doors retract into the ceiling, so the slab
@@ -265,19 +263,23 @@ def _draw_wall_slice(
     else:
         y = round(tex_top)
 
-    if hit_tile == BARRIER_TILE or door_progress > 0:
-        z_buffer.block_column(x, 1, depth, y, bottom)
-
-    vis_top = max(0, y)
-    vis_bot = min(HEIGHT, bottom)
+    vis_top = y if y > 0 else 0
+    vis_bot = bottom if bottom < HEIGHT else HEIGHT
     if vis_bot <= vis_top:
-        return
+        return None
+    if hit_tile == BARRIER_TILE or door_progress > 0:
+        z_buffer.block_column(x, 1, depth, vis_top, vis_bot)
+
+    shade = max(30, 255 - int(depth * 18))
+    if side == 1:
+        shade = int(shade * 0.7)
     tx = int(offset * TEX_SIZE) % TEX_SIZE
     strip = tex.columns[_TEXTURE_NAMES.get(hit_tile, "wall")][tx]
     slab_px = slab_h * scale
     if slab_px <= 2 * HEIGHT:
         first, last = 0, TEX_SIZE
-        strip_top, strip_bot = round(tex_top), bottom
+        strip_top = round(tex_top) if door_progress > 0 else y
+        height = bottom - strip_top
     else:
         # Scale only the texels that reach the screen; a wall just in front
         # of the camera projects several screens tall.
@@ -286,11 +288,18 @@ def _draw_wall_slice(
         last = min(TEX_SIZE, math.ceil((vis_bot - tex_top) / texel_h))
         strip_top = round(tex_top + first * texel_h)
         strip_bot = round(tex_top + last * texel_h)
-    height = max(strip_bot, vis_bot) - strip_top
-    scaled = scale_strip(strip, first, last, height, shade)
-    screen.blit(
-        scaled, (x, vis_top), area=(0, vis_top - strip_top, _STRIP_WIDTH, vis_bot - vis_top)
-    )
+        height = max(strip_bot, vis_bot) - strip_top
+    shaded = shade_strip(strip, shade, first, last)
+    return shaded, height, vis_top, vis_top - strip_top, vis_bot - vis_top
+
+
+def _can_merge(layers: list[_WallSlice]) -> bool:
+    # A single texel very near the camera can project many screens tall. Keep
+    # it narrow. Alpha blending also requires the original column-by-column order.
+    for strip, height, _, _, _ in layers:
+        if height > 2 * HEIGHT or strip.get_alpha() is not None:
+            return False
+    return True
 
 
 def draw_3d(
@@ -302,13 +311,39 @@ def draw_3d(
     door_anim: DoorAnimMap | None = None,
 ) -> None:
     """Render walls and record the depth of their visible vertical spans."""
-    # Nearby columns often share texels, height and shade. Keep at most two
-    # textures' worth of strips and release them at the end of this frame.
-    scale_strip = lru_cache(maxsize=2 * TEX_SIZE)(_scale_strip)
     z_buffer.start_frame(walls)
+    # Texture columns can change between frames. Keep both caches local to this draw.
+    shade_strip = lru_cache(maxsize=2 * TEX_SIZE)(_shade_strip)
+
+    @lru_cache(maxsize=2 * TEX_SIZE)
+    def scale_column(strip: pygame.Surface, height: int) -> pygame.Surface:
+        return pygame.transform.scale(strip, (2, height))
+
+    def draw_run(left: int, right: int, layers: list[_WallSlice]) -> None:
+        # Retain the original one-pixel overlap at the right edge of every run.
+        width = right - left + 1
+        for strip, height, y, skip, rows in layers:
+            # A moving foreground can break a run even as its background repeats.
+            if width == 2 and (len(layers) > 1 or height > 2 * HEIGHT):
+                scaled = scale_column(strip, height)
+            else:
+                scaled = pygame.transform.scale(strip, (width, height))
+            screen.blit(scaled, (left, y), (0, skip, width, rows))
+
+    start = 0
+    previous: list[_WallSlice] = []
     for x, wall in enumerate(walls):
-        # Paint every background obstacle, then the foreground. The same spans
-        # drive sprite clipping, including stacked barriers and animated doors.
-        for hit in reversed(wall.bg_hits):
-            _draw_wall_slice(screen, x, hit, z_buffer, eye_height, textures, door_anim, scale_strip)
-        _draw_wall_slice(screen, x, wall, z_buffer, eye_height, textures, door_anim, scale_strip)
+        # Project and record depth for every ray, even when rounded screen pixels
+        # match. Only identical stacks can be painted together, far to near.
+        hits = (*reversed(wall.bg_hits), wall) if wall.bg_hits else (wall,)
+        layers: list[_WallSlice] = []
+        for hit in hits:
+            layer = _project_wall_slice(
+                x, hit, z_buffer, eye_height, textures, door_anim, shade_strip
+            )
+            if layer is not None:
+                layers.append(layer)
+        if layers != previous or not _can_merge(layers):
+            draw_run(start, x, previous)
+            start, previous = x, layers
+    draw_run(start, len(walls), previous)

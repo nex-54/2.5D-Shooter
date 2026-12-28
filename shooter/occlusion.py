@@ -29,6 +29,10 @@ class DepthBuffer:
         self, x: int, width: int, depth: float, top: int = 0, bottom: int = HEIGHT
     ) -> None:
         """Record a wall slice; callers draw farther surfaces before nearer ones."""
+        # The renderer already clipped each partial hit to a single screen column.
+        if width == 1 and 0 <= x < WIDTH and 0 <= top < bottom <= HEIGHT:
+            self.pixels[x, top:bottom] = depth
+            return
         left, right = max(0, x), min(WIDTH, x + width)
         top, bottom = max(0, top), min(HEIGHT, bottom)
         if left < right and top < bottom:
