@@ -49,6 +49,10 @@ def hitscan(
     for e in enemies:
         if not e.alive:
             continue
+        # Walking through an enemy can leave the muzzle inside its hit circle.
+        # Only a center ahead of the shot should count as a point-blank hit.
+        if (e.x - px) * cos_a + (e.y - py) * sin_a <= 0:
+            continue
         dist = ray_circle_entry(px, py, cos_a, sin_a, e.x, e.y, e.hit_radius)
         if (
             dist is not None

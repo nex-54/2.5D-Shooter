@@ -58,6 +58,14 @@ def test_shots_do_not_hit_enemies_behind_the_shooter(world: LevelState) -> None:
     assert hitscan(world, [Enemy(1.5, 5.5)], 2.5, 5.5, 0.0) is None
 
 
+def test_walking_through_an_enemy_does_not_redirect_shots_backwards(world: LevelState) -> None:
+    behind = Enemy(2.4, 5.5)
+    ahead = Enemy(5.5, 5.5)
+    # The shooter is still inside the first enemy's hit circle.
+    assert hitscan(world, [behind, ahead], 2.5, 5.5, 0.0) is ahead
+    assert hitscan(world, [ahead, behind], 2.5, 5.5, math.pi) is behind
+
+
 def test_damage_cooldown_blocks_other_attackers_until_it_expires(
     sounds: SoundMocks, state: GameState
 ) -> None:
