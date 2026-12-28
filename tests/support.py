@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pygame
 
-from shooter.constants import EXPLOSION_DURATION, HEIGHT, TEX_SIZE, WIDTH, Weapon
+from shooter.constants import EXPLOSION_DURATION, HEIGHT, TEX_SIZE, WIDTH, YELLOW, Weapon
 from shooter.entities import HealthPack, Rocket, WeaponPickup
 from shooter.input import handle_events
 from shooter.map import MAP_H, MAP_W, LevelState
@@ -63,6 +63,12 @@ def make_screen() -> pygame.Surface:
     screen = pygame.Surface((WIDTH, HEIGHT))
     screen.fill(BACKGROUND)
     return screen
+
+
+def shows_prompt(screen: pygame.Surface) -> bool:
+    """Whether a frame has a line of prompt text below the crosshair."""
+    area = screen.subsurface((WIDTH // 4, HEIGHT // 2 + 55, WIDTH // 2, 30))
+    return bool((pygame.surfarray.array3d(area) == YELLOW).all(axis=2).any())
 
 
 def wall_textures() -> Textures:

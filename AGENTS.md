@@ -98,6 +98,7 @@ Use pytest, `test_*.py` files, and descriptive `test_*` functions with plain ass
   - `weapon_name`: readable parametrize ids for `Weapon` values.
   - `make_screen()`: a viewport surface filled with `BACKGROUND`.
   - `wall_textures()`: plain textures for tests about where walls, doors, and barriers appear.
+  - `shows_prompt(screen)`: whether a frame has prompt text below the crosshair.
   - `surface_allocations()`: record `pygame.Surface` allocations, failing any larger than the viewport.
   - `foreground_sprites(x)` and `exploding_rocket(x, y)`: still pickups, rockets, explosions, and labels.
 - Parametrize independent cases with readable IDs; create mutable entities inside tests or fixtures. Keep sequential cache invalidation and lifecycle checks within one test. Existing mocks use `unittest.mock`.

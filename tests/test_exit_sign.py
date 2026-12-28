@@ -9,7 +9,6 @@ import pygame
 import pygame.freetype
 import pytest
 
-from shooter.constants import HEIGHT, WIDTH, YELLOW
 from shooter.entities import Boss
 from shooter.map import BARRIER_TILE, EXIT_TILE, WALL_TILE
 from shooter.occlusion import DepthBuffer
@@ -17,6 +16,7 @@ from shooter.raycaster import cast_rays
 from shooter.render_game import draw_frame
 from shooter.state import GameState
 from shooter.textures import generate_textures
+from tests.support import shows_prompt
 
 LOCKED_COLOR = (110, 20, 20)
 OPEN_COLOR = (20, 80, 20)
@@ -110,6 +110,4 @@ def test_a_prompt_explains_the_lock_at_the_door(
     assert state.faces_locked_exit() is prompted
 
     draw_frame(state, screen, font, generate_textures(), depth, False)
-    prompt_area = screen.subsurface((WIDTH // 4, HEIGHT // 2 + 55, WIDTH // 2, 30))
-    text = (pygame.surfarray.array3d(prompt_area) == YELLOW).all(axis=2)
-    assert bool(text.any()) is prompted
+    assert shows_prompt(screen) is prompted

@@ -1,14 +1,16 @@
-"""Keep pickup halo allocations bounded without changing visible pixels."""
+"""Show each weapon's icon, and keep halo allocations bounded without changing visible pixels."""
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
+from unittest.mock import patch
 
 import pygame
 import pytest
 
-from shooter.constants import EYE_HEIGHT, HEIGHT, WIDTH, Weapon
-from shooter.entities import WeaponPickup
+from shooter.constants import EYE_HEIGHT, HEIGHT, WEAPONS, WIDTH, Weapon
+from shooter.entities import PICKUP_WEAPONS, WeaponPickup
 from shooter.occlusion import DepthBuffer
 from shooter.render_sprites import Camera, draw_weapon_pickup
 from tests.support import BACKGROUND, make_screen, surface_allocations
@@ -27,6 +29,23 @@ def draw_pickup(
     # Translate vertically without changing the pickup's projected size.
     eye_height = EYE_HEIGHT + shift * pickup.x / HEIGHT
     draw_weapon_pickup(screen, pickup, Camera(0.0, 0.0, 0.0, eye_height), depth)
+
+
+def test_every_weapon_pickup_has_its_own_icon(depth: DepthBuffer) -> None:
+    def look(weapon: Weapon) -> bytes:
+        pickup = WeaponPickup(2.0, 0.0, weapon)
+        pickup.anim_time = 0.0
+        screen = make_screen()
+        draw_pickup(depth, pickup, screen)
+        return pygame.image.tobytes(screen, "RGB")
+
+    # Give every halo the same color, so only the icons can differ.
+    same_colors = tuple(replace(weapon, color=(90, 90, 90)) for weapon in WEAPONS)
+    with patch("shooter.render_pickups.WEAPONS", same_colors):
+        looks = {look(weapon) for weapon in PICKUP_WEAPONS}
+        with patch("shooter.render_pickups.draw_weapon_icon"):
+            looks.add(look(Weapon.PISTOL))  # a halo without any icon
+    assert len(looks) == len(PICKUP_WEAPONS) + 1
 
 
 @pytest.mark.parametrize("distance", (0.301, 0.31, 0.6))
