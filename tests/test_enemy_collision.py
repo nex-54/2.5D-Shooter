@@ -43,8 +43,7 @@ def test_wandering_cannot_enter_solid_tile_corners(
 
     enemy.update(world, 1.5, 1.5, 50)
 
-    assert not world.is_obstacle(enemy.x, enemy.y)
-    assert world.tile_at(enemy.x, enemy.y) != EXIT_TILE
+    assert not world.is_solid(enemy.x, enemy.y)
 
 
 @pytest.mark.parametrize(

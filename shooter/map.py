@@ -103,13 +103,9 @@ class LevelState:
             return True
         return False
 
-    def is_obstacle(self, x: float, y: float) -> bool:
-        """Check if a tile blocks movement (walls, barriers, and closed doors)."""
-        t = self.tile_at(x, y)
-        return t == WALL_TILE or t == BARRIER_TILE or t == DOOR_TILE
-
     def is_solid(self, x: float, y: float) -> bool:
-        """Check if a tile blocks rays (walls, exit, barrier, and door tiles)."""
+        """Check if a tile blocks rays and enemies (walls, exit, barrier, and door tiles).
+        Even an unlocked exit looks like a closed door, so an enemy inside would be invisible."""
         return self.tile_at(x, y) != FLOOR_TILE
 
     def blocks_sight(self, x: float, y: float) -> bool:

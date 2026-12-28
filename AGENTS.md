@@ -39,8 +39,7 @@ Rendering uses `render_*.py`, `raycaster.py`, and `occlusion.py`. Shared definit
 | Predicate | Used for | Notes |
 |---|---|---|
 | `is_blocked(x, y, jump_h, exit_open)` | player movement | barriers passable when jumping; exit passable once the boss is dead |
-| `is_obstacle` (via `entities._blocks_enemy`) | enemy movement | the enemy variant also treats the exit as solid |
-| `is_solid` | raycasting/rendering, door targeting (`find_door_in_front`) | every non-floor tile |
+| `is_solid` | raycasting/rendering, enemy movement (via `has_clear_path` when chasing), door targeting (`find_door_in_front`) | every non-floor tile, including the exit once it is open |
 | `blocks_sight` (via `has_line_of_sight` / `wall_hit_fraction`) | hitscan, rockets, enemy LOS | barriers are below eye level, so they don't block |
 
 Door animation lives in `state.door_anim`, keyed by `(col, row)`. A fully open door is **rewritten to `FLOOR_TILE`** in the maze. It is rewritten to `DOOR_TILE` when closing starts, which only happens when the tile is unoccupied. During animation the tile id alone doesn't tell you whether a door is there.

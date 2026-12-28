@@ -17,15 +17,9 @@ from shooter.constants import (
     SPAWN_WEAPON_PICKUP_COUNT,
     Weapon,
 )
-from shooter.map import EXIT_TILE, FLOOR_TILE, MAP_H, MAP_W, LevelState, start_distance
+from shooter.map import FLOOR_TILE, MAP_H, MAP_W, LevelState, start_distance
 from shooter.navigation import Navigation
 from shooter.types import Sfx, SoundName
-
-
-def _blocks_enemy(world: LevelState, x: float, y: float) -> bool:
-    """Movement blocker for enemies: also treats the exit tile as solid, since it
-    renders as a closed door and an enemy inside it would be invisible."""
-    return world.is_obstacle(x, y) or world.tile_at(x, y) == EXIT_TILE
 
 
 def hitscan(
@@ -200,11 +194,11 @@ class Enemy:
         nx = self.x + wx
         ny = self.y + wy
         old_x, old_y = self.x, self.y
-        blocked_x = _blocks_enemy(world, nx, self.y)
+        blocked_x = world.is_solid(nx, self.y)
         if not blocked_x:
             self.x = nx
         # Check Y from the accepted X position so diagonal steps cannot enter walls.
-        blocked_y = _blocks_enemy(world, self.x, ny)
+        blocked_y = world.is_solid(self.x, ny)
         if not blocked_y:
             self.y = ny
         self.moving = self.x != old_x or self.y != old_y
