@@ -75,6 +75,12 @@ def draw_pause_overlay(
     screen.blit(sub, (WIDTH // 2 - sub.get_width() // 2, HEIGHT // 2 + 30))
 
 
+def _draw_prompt(screen: pygame.Surface, font: pygame.freetype.Font, text: str) -> None:
+    """Explain what the player is looking at, just below the crosshair."""
+    surf, rect = font.render(text, YELLOW, size=20)
+    screen.blit(surf, (WIDTH // 2 - rect.width // 2, HEIGHT // 2 + 60))
+
+
 def _exit_sign_position(world: LevelState) -> tuple[float, float]:
     """Hang the sign far enough off the door that the door can't cover it at an angle."""
     col, row = world.exit_pos
@@ -98,9 +104,10 @@ def draw_frame(
         state.world, screen, state.px, state.py, state.pa, textures, eye, walls=walls
     )
     draw_3d(screen, walls, z_buffer, textures, eye, door_anim=state.door_anim)
+    exit_color = (20, 80, 20) if state.exit_open else (110, 20, 20)
     billboards = [
         Billboard("START", *state.world.player_spawn, (20, 20, 80)),
-        Billboard("EXIT", *_exit_sign_position(state.world), (20, 80, 20)),
+        Billboard("EXIT", *_exit_sign_position(state.world), exit_color),
     ]
     if state.boss is not None and state.boss.alive:
         billboards.append(Billboard("BOSS", state.boss.x, state.boss.y, (80, 20, 80)))
@@ -149,5 +156,6 @@ def draw_frame(
     )
 
     if state.targeted_door() is not None:
-        prompt_surf, prompt_rect = font.render("Press [E] to open", YELLOW, size=20)
-        screen.blit(prompt_surf, (WIDTH // 2 - prompt_rect.width // 2, HEIGHT // 2 + 60))
+        _draw_prompt(screen, font, "Press [E] to open")
+    elif state.faces_locked_exit():
+        _draw_prompt(screen, font, "Defeat the boss to unlock the exit")

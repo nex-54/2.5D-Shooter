@@ -27,7 +27,7 @@ from shooter.entities import (
     spawn_health_packs,
     spawn_weapon_pickups,
 )
-from shooter.map import DOOR_TILE, FLOOR_TILE, LevelState
+from shooter.map import DOOR_TILE, EXIT_TILE, FLOOR_TILE, LevelState
 from shooter.types import DoorAnimMap
 
 
@@ -210,6 +210,11 @@ class GameState:
     def exit_open(self) -> bool:
         """The exit unlocks once the level boss is dead."""
         return self.boss is not None and not self.boss.alive
+
+    def faces_locked_exit(self) -> bool:
+        """Whether the player stands close to the exit, looking at it, before it unlocks."""
+        tile = self.world.tile_in_front(self.px, self.py, self.pa)
+        return tile is not None and self.world.tile_at(*tile) == EXIT_TILE and not self.exit_open
 
 
 def start_level(state: GameState, level: int) -> None:

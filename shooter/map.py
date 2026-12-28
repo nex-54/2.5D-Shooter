@@ -142,6 +142,15 @@ class LevelState:
         self, px: float, py: float, pa: float, max_range: float = 2.5
     ) -> tuple[int, int] | None:
         """Find a door if it is the first solid tile along the interaction ray."""
+        tile = self.tile_in_front(px, py, pa, max_range)
+        if tile is not None and self.tile_at(*tile) == DOOR_TILE:
+            return tile
+        return None
+
+    def tile_in_front(
+        self, px: float, py: float, pa: float, max_range: float = 2.5
+    ) -> tuple[int, int] | None:
+        """Find the first solid tile along the interaction ray."""
         if max_range <= 0:
             return None
         hit = self._first_tile_hit(
@@ -151,9 +160,7 @@ class LevelState:
             py + math.sin(pa) * max_range,
             self.is_solid,
         )
-        if hit is not None and self.tile_at(*hit[1]) == DOOR_TILE:
-            return hit[1]
-        return None
+        return None if hit is None else hit[1]
 
 
 def _carve_maze(rng: random.Random, grid: list[list[int]]) -> None:
