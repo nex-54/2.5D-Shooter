@@ -53,12 +53,12 @@ def test_sampled_pixels_match_recorded_baseline(
             (1.5, 1.5, 0.0, EYE_HEIGHT),
             (
                 (73, 173, 103),
-                (94, 20, 62),
+                (94, 14, 60),
                 (75, 90, 75),
                 (8, 79, 34),
-                (13, 5, 9),
-                (43, 50, 54),
-                (141, 71, 99),
+                (13, 6, 10),
+                (43, 55, 56),
+                (141, 69, 98),
                 (107, 35, 70),
             ),
         ),
@@ -66,12 +66,12 @@ def test_sampled_pixels_match_recorded_baseline(
             (5.125, 8.375, 1.9, 0.7),
             (
                 (45, 18, 37),
-                (29, 32, 34),
+                (31, 32, 35),
                 (97, 104, 92),
                 (26, 111, 56),
-                (24, 17, 19),
-                (142, 76, 99),
-                (142, 28, 77),
+                (21, 12, 15),
+                (131, 75, 95),
+                (144, 29, 79),
                 (172, 77, 112),
             ),
         ),
@@ -79,12 +79,12 @@ def test_sampled_pixels_match_recorded_baseline(
             (1.5, 1.5, 3.9, 0.9),
             (
                 (48, 92, 64),
-                (48, 83, 60),
+                (46, 83, 59),
                 (37, 47, 43),
                 (13, 153, 66),
-                (11, 12, 12),
-                (132, 37, 74),
-                (144, 44, 85),
+                (3, 8, 7),
+                (13, 30, 31),
+                (141, 45, 85),
                 (166, 83, 113),
             ),
         ),
@@ -92,11 +92,11 @@ def test_sampled_pixels_match_recorded_baseline(
             (3.25, 6.75, 6.2, 0.25),
             (
                 (90, 137, 99),
-                (121, 168, 125),
+                (121, 163, 123),
                 (47, 80, 57),
-                (3, 13, 8),
-                (8, 17, 13),
-                (124, 27, 71),
+                (3, 14, 8),
+                (2, 18, 12),
+                (124, 30, 73),
                 (174, 105, 128),
                 (161, 150, 146),
             ),
@@ -153,7 +153,7 @@ def test_replacing_textures_refreshes_cached_samples(
     assert screen.get_at((411, 703))[:3] == (0, 0, 0)
     draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures)
     assert screen.get_at((512, 200))[:3] == (75, 90, 75)
-    assert screen.get_at((411, 703))[:3] == (141, 71, 99)
+    assert screen.get_at((411, 703))[:3] == (141, 69, 98)
 
 
 def test_reused_buffers_render_to_a_new_surface(textures: Textures, world: LevelState) -> None:
@@ -163,7 +163,7 @@ def test_reused_buffers_render_to_a_new_surface(textures: Textures, world: Level
         screen.fill((1, 2, 3))
         draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures)
         assert screen.get_at((512, 200))[:3] == (75, 90, 75), bits
-        assert screen.get_at((411, 703))[:3] == (141, 71, 99), bits
+        assert screen.get_at((411, 703))[:3] == (141, 69, 98), bits
         assert not screen.get_locked()
 
 

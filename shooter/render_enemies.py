@@ -16,8 +16,7 @@ def draw_enemy(screen: pygame.Surface, enemy: Enemy, camera: Camera, z_buffer: D
     """Draw an enemy, clipping only pixels covered by nearer geometry."""
     if not enemy.alive:
         return
-    # Body parts can extend into view even when the center is outside FOV.
-    view = project(camera, enemy.x, enemy.y, min_dist=0.2, fov_margin=0.8)
+    view = project(camera, enemy.x, enemy.y, min_dist=0.2)
     if view is None:
         return
     corrected, screen_x = view

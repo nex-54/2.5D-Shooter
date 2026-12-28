@@ -7,9 +7,16 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from shooter.constants import FOV, HALF_FOV, MAX_DEPTH, NUM_RAYS
+from shooter.constants import HALF_VIEW_WIDTH, MAX_DEPTH, NUM_RAYS
 from shooter.map import BARRIER_TILE, DOOR_TILE, LevelState
 from shooter.types import BgHit, DoorAnimMap, WallColumn
+
+# Each column's angle from the view direction, and the cosine that turns the length of
+# its ray into depth.
+_COLUMNS = tuple(
+    (angle, math.cos(angle))
+    for angle in (math.atan((2 * i / NUM_RAYS - 1) * HALF_VIEW_WIDTH) for i in range(NUM_RAYS))
+)
 
 
 def _cast_single(
@@ -99,11 +106,9 @@ def cast_rays(
     if door_anim is None:
         door_anim = {}
     walls: list[WallColumn] = []
-    ray_angle = pa - HALF_FOV
-    step = FOV / NUM_RAYS
-    for _ in range(NUM_RAYS):
-        sin_a = math.sin(ray_angle)
-        cos_a = math.cos(ray_angle)
+    for angle, depth_scale in _COLUMNS:
+        sin_a = math.sin(pa + angle)
+        cos_a = math.cos(pa + angle)
 
         depth, offset, side, hit_tile, tile_coords = _cast_single(
             world, px, py, sin_a, cos_a, world.is_solid
@@ -122,15 +127,13 @@ def cast_rays(
                 bg_depth, bg_offset, bg_side, bg_tile, bg_coords = _cast_single(
                     world, px, py, sin_a, cos_a, next_obstacle
                 )
-                corr = max(bg_depth * math.cos(ray_angle - pa), 0.0001)
+                corr = max(bg_depth * depth_scale, 0.0001)
                 bg_hits.append(BgHit(corr, bg_offset, bg_side, bg_tile, bg_coords))
                 if not _is_partial(bg_tile, bg_coords, door_anim):
                     break
                 passed.add(bg_coords)
 
         # fish-eye correction
-        depth *= math.cos(ray_angle - pa)
-        depth = max(depth, 0.0001)
+        depth = max(depth * depth_scale, 0.0001)
         walls.append(WallColumn(depth, offset, side, hit_tile, tuple(bg_hits), tile_coords))
-        ray_angle += step
     return walls

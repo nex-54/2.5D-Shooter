@@ -8,7 +8,9 @@ from enum import IntEnum
 
 WIDTH, HEIGHT = 1024, 768
 FOV = math.pi / 3
-HALF_FOV = FOV / 2
+# Half the width of the flat view plane at depth 1. Screen columns are evenly spaced
+# across it; equal angles between columns would bend straight walls.
+HALF_VIEW_WIDTH = math.tan(FOV / 2)
 NUM_RAYS = WIDTH
 MAX_DEPTH = 20
 FPS = 60
@@ -34,15 +36,6 @@ SAMPLE_RATE = 22050
 MASTER_VOLUME = 0.20
 EFFECTS_VOLUME = 0.20
 MUSIC_VOLUME = 0.12
-
-
-def normalize_angle(angle: float) -> float:
-    """Normalize angle to [-pi, pi]."""
-    angle = angle % (2 * math.pi)
-    if angle > math.pi:
-        angle -= 2 * math.pi
-    return angle
-
 
 PLAYER_MAX_HP = 100
 PLAYER_MOVE_SPEED = 0.003

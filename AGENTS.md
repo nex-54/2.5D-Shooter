@@ -49,6 +49,8 @@ Vertical units are wall heights: floor 0, ceiling 1, eye `EYE_HEIGHT + jump_heig
 
 ### Rendering Pipeline
 
+Screen columns are evenly spaced on a flat view plane. The raycaster, sprite projection, and floor renderer must all agree on it (`HALF_VIEW_WIDTH`), or walls, sprites, and floors drift apart away from the screen center.
+
 `draw_frame` composes the frame in this order:
 
 1. `raycaster.cast_rays` returns one `WallColumn` per screen column (`NUM_RAYS == WIDTH`). Partial obstacles (barriers, animating doors) add `bg_hits`, and the ray continues until it reaches a full wall.

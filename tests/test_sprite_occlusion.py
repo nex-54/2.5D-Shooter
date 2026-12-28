@@ -228,7 +228,9 @@ def test_pickups_labels_and_projectiles_use_the_same_height_clipping(
         "explosion": lambda: draw_rocket(screen, sprites.explosion, camera, depth),
         "label": lambda: draw_billboard(screen, font, sprites.label, camera, depth),
     }
-    world.maze[5][4] = tile
+    # The explosion is wider than the view past a single tile.
+    for row in world.maze[4:7]:
+        row[4] = tile
     draw = drawers[sprite_name]
     draw_world(depth, doors, screen, world)
     before = pygame.surfarray.array3d(screen)

@@ -19,7 +19,7 @@ def draw_health_pack(
     """Draw a health pack as a floating 3D cross."""
     if not pack.active:
         return
-    view = project(camera, pack.x, pack.y, min_dist=0.3, max_dist=MAX_DEPTH, fov_margin=0.2)
+    view = project(camera, pack.x, pack.y, min_dist=0.3, max_dist=MAX_DEPTH)
     if view is None:
         return
     corrected, screen_x = view
@@ -67,7 +67,7 @@ def draw_weapon_pickup(
     """Draw a weapon pickup as a floating gun silhouette with a color-coded halo."""
     if not pack.active:
         return
-    view = project(camera, pack.x, pack.y, min_dist=0.3, max_dist=MAX_DEPTH, fov_margin=0.2)
+    view = project(camera, pack.x, pack.y, min_dist=0.3, max_dist=MAX_DEPTH)
     if view is None:
         return
     corrected, screen_x = view

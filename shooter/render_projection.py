@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from shooter.constants import EYE_HEIGHT, FOV, HALF_FOV, HEIGHT, MAX_DEPTH, WIDTH, normalize_angle
+from shooter.constants import EYE_HEIGHT, HALF_VIEW_WIDTH, HEIGHT, MAX_DEPTH, WIDTH
 
 
 class Camera(NamedTuple):
@@ -28,25 +28,23 @@ def project(
     y: float,
     *,
     min_dist: float,
-    fov_margin: float,
     max_dist: float = math.inf,
 ) -> Projection | None:
-    """Project a world point onto the screen, or return None if it can't be seen.
+    """Project a world point onto the view plane, or return None if it is out of range.
 
-    fov_margin widens the view cone for sprites that extend past their center.
+    Points beside the screen still project, because a sprite centered there can reach into
+    view. DepthBuffer.sprite skips the ones that don't.
     """
     dx = x - camera.x
     dy = y - camera.y
-    dist = math.hypot(dx, dy)
-    if dist < min_dist or dist > max_dist:
+    if not min_dist <= math.hypot(dx, dy) <= max_dist:
         return None
-    diff = normalize_angle(math.atan2(dy, dx) - camera.angle)
-    if abs(diff) > HALF_FOV + fov_margin:
-        return None
-    depth = dist * math.cos(diff)
+    cos_a, sin_a = math.cos(camera.angle), math.sin(camera.angle)
+    depth = dx * cos_a + dy * sin_a
     if depth < 0.1:
         return None
-    return Projection(depth, int((diff / FOV + 0.5) * WIDTH))
+    across = (dy * cos_a - dx * sin_a) / depth
+    return Projection(depth, int((across / HALF_VIEW_WIDTH + 1) * WIDTH / 2))
 
 
 def eye_row(depth: float, eye_height: float) -> int:

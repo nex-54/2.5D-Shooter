@@ -84,9 +84,7 @@ def draw_billboard(
     z_buffer: DepthBuffer,
 ) -> None:
     """Draw a floating text label at the billboard's world position."""
-    view = project(
-        camera, billboard.x, billboard.y, min_dist=0.3, max_dist=MAX_DEPTH, fov_margin=0.1
-    )
+    view = project(camera, billboard.x, billboard.y, min_dist=0.3, max_dist=MAX_DEPTH)
     if view is None:
         return
     corrected, screen_x = view

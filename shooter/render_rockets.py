@@ -18,7 +18,7 @@ def draw_rocket(
     """Draw an in-flight rocket or its explosion burst as a billboard sprite."""
     if not rocket.alive:
         return
-    view = project(camera, rocket.x, rocket.y, min_dist=0.1, fov_margin=0.25)
+    view = project(camera, rocket.x, rocket.y, min_dist=0.1)
     if view is None:
         return
     corrected, screen_x = view

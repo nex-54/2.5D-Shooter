@@ -17,7 +17,7 @@ from shooter.constants import (
     CEIL,
     EYE_HEIGHT,
     FLOOR,
-    HALF_FOV,
+    HALF_VIEW_WIDTH,
     HEIGHT,
     NUM_RAYS,
     TEX_SIZE,
@@ -96,10 +96,9 @@ class _FloorCeilingRenderer:
                 (textures.samples["door"] * 0.65).reshape(-1, 3),
             )
         )
-        # tan() of each column's angle from the view direction, matching the
-        # column angles in raycaster.cast_rays.
-        self.plane_offsets: NDArray[np.float64] = np.tan(
-            np.linspace(-HALF_FOV, HALF_FOV, WIDTH, endpoint=False)
+        # Each column's place on the view plane at depth 1, matching raycaster.cast_rays.
+        self.plane_offsets: NDArray[np.float64] = np.linspace(
+            -HALF_VIEW_WIDTH, HALF_VIEW_WIDTH, WIDTH, endpoint=False
         )
         self.rows: NDArray[np.float64] = np.arange(HEIGHT, dtype=np.float64)
         self.dists: NDArray[np.float64] = np.empty(HEIGHT, dtype=np.float64)
