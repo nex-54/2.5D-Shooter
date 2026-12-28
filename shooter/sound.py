@@ -22,16 +22,12 @@ class _SilentSound:
     def play(self, *, loops: int = 0, fade_ms: int = 0) -> None:
         pass
 
-    def set_volume(self, value: float, /) -> None:
-        pass
-
 
 def _make_sound(samples: list[float], *, volume: float = EFFECTS_VOLUME) -> pygame.mixer.Sound:
-    """Apply the master volume to each sound's relative level before playback."""
-    buf = array.array("h", [max(-32767, min(32767, int(s))) for s in samples])
-    sound = pygame.mixer.Sound(buffer=buf)
-    sound.set_volume(MASTER_VOLUME * volume)
-    return sound
+    """Scale samples to their final level; Sound.set_volume only has 128 coarse steps."""
+    gain = MASTER_VOLUME * volume
+    buf = array.array("h", [round(max(-32767, min(32767, s)) * gain) for s in samples])
+    return pygame.mixer.Sound(buffer=buf)
 
 
 def _synth_noise(duration: float, volume: float = 0.3, decay: bool = True) -> list[float]:
