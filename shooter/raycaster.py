@@ -5,91 +5,22 @@ Raycasting engine — casts rays from the player's position to build the wall co
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 
-from shooter.constants import HALF_VIEW_WIDTH, MAX_DEPTH, NUM_RAYS
-from shooter.map import BARRIER_TILE, DOOR_TILE, LevelState
+from shooter.constants import HALF_VIEW_WIDTH, NUM_RAYS
+from shooter.map import (
+    BARRIER_TILE,
+    DOOR_TILE,
+    MAP_H,
+    MAP_W,
+    LevelState,
+    grid_crossings,
+)
 from shooter.types import BgHit, DoorAnimMap, WallColumn
 
-# Each column's angle from the view direction, and the cosine that turns the length of
-# its ray into depth.
-_COLUMNS = tuple(
-    (angle, math.cos(angle))
-    for angle in (math.atan((2 * i / NUM_RAYS - 1) * HALF_VIEW_WIDTH) for i in range(NUM_RAYS))
-)
-
-
-def _cast_single(
-    world: LevelState,
-    px: float,
-    py: float,
-    sin_a: float,
-    cos_a: float,
-    stop_func: Callable[[float, float], bool],
-) -> tuple[float, float, int, int, tuple[int, int]]:
-    """Cast one ray, stopping at tiles where stop_func returns True."""
-    y_hor: float
-    dy: int
-    if sin_a > 0:
-        y_hor = int(py) + 1
-        dy = 1
-    elif sin_a < 0:
-        y_hor = int(py) - 1e-6
-        dy = -1
-    else:
-        y_hor = py
-        dy = 0
-
-    depth_h: float = MAX_DEPTH
-    hit_hx: float = 0.0
-    tile_h = 1
-    tile_h_coords = (-1, -1)
-    if dy != 0:
-        for _ in range(MAX_DEPTH):
-            depth_v_h = (y_hor - py) / sin_a
-            hx = px + depth_v_h * cos_a
-            check_y = y_hor + (0 if dy > 0 else -0.001)
-            if stop_func(hx, check_y):
-                depth_h = depth_v_h
-                hit_hx = hx
-                tile_h = world.tile_at(hx, check_y)
-                tile_h_coords = (int(hx), int(check_y))
-                break
-            y_hor += dy
-
-    x_ver: float
-    dx: int
-    if cos_a > 0:
-        x_ver = int(px) + 1
-        dx = 1
-    elif cos_a < 0:
-        x_ver = int(px) - 1e-6
-        dx = -1
-    else:
-        x_ver = px
-        dx = 0
-
-    depth_v: float = MAX_DEPTH
-    hit_vx: float = 0.0
-    tile_v = 1
-    tile_v_coords = (-1, -1)
-    if dx != 0:
-        for _ in range(MAX_DEPTH):
-            depth_h_v = (x_ver - px) / cos_a
-            vy = py + depth_h_v * sin_a
-            check_x = x_ver + (0 if dx > 0 else -0.001)
-            if stop_func(check_x, vy):
-                depth_v = depth_h_v
-                hit_vx = vy
-                tile_v = world.tile_at(check_x, vy)
-                tile_v_coords = (int(check_x), int(vy))
-                break
-            x_ver += dx
-
-    if depth_v < depth_h:
-        return depth_v, hit_vx % 1, 0, tile_v, tile_v_coords
-    else:
-        return depth_h, hit_hx % 1, 1, tile_h, tile_h_coords
+# Even the longest diagonal reaches a boundary by this depth. All ray endpoints
+# lie on one flat plane so a fraction of the ray gives the same fraction of depth.
+_FAR_DEPTH = math.hypot(MAP_W, MAP_H)
+_PLANE_OFFSETS = tuple((2 * i / NUM_RAYS - 1) * HALF_VIEW_WIDTH for i in range(NUM_RAYS))
 
 
 def _is_partial(tile: int, coords: tuple[int, int], door_anim: DoorAnimMap) -> bool:
@@ -106,34 +37,29 @@ def cast_rays(
     if door_anim is None:
         door_anim = {}
     walls: list[WallColumn] = []
-    for angle, depth_scale in _COLUMNS:
-        sin_a = math.sin(pa + angle)
-        cos_a = math.cos(pa + angle)
+    forward_x = _FAR_DEPTH * math.cos(pa)
+    forward_y = _FAR_DEPTH * math.sin(pa)
+    for across in _PLANE_OFFSETS:
+        dx = forward_x - forward_y * across
+        dy = forward_y + forward_x * across
+        hits: list[BgHit] = []
+        for fraction, col, row, side in grid_crossings(px, py, px + dx, py + dy):
+            if not world.is_solid(col, row):
+                continue
+            coords = (col, row)
+            tile = world.tile_at(col, row)
+            depth = max(fraction * _FAR_DEPTH, 0.0001)
+            offset = (py + fraction * dy if side == 0 else px + fraction * dx) % 1
+            if _is_partial(tile, coords, door_anim):
+                hits.append(BgHit(depth, offset, side, tile, coords))
+                continue
 
-        depth, offset, side, hit_tile, tile_coords = _cast_single(
-            world, px, py, sin_a, cos_a, world.is_solid
-        )
-
-        bg_hits: list[BgHit] = []
-        if _is_partial(hit_tile, tile_coords, door_anim):
-            passed = {tile_coords}
-
-            def next_obstacle(x: float, y: float, ignored: set[tuple[int, int]] = passed) -> bool:
-                return (int(x), int(y)) not in ignored and world.is_solid(x, y)
-
-            # Keep other doors and barriers, rather than casting through all of
-            # them: a closed door behind an opening door must still hide sprites.
-            for _ in range(MAX_DEPTH):
-                bg_depth, bg_offset, bg_side, bg_tile, bg_coords = _cast_single(
-                    world, px, py, sin_a, cos_a, next_obstacle
-                )
-                corr = max(bg_depth * depth_scale, 0.0001)
-                bg_hits.append(BgHit(corr, bg_offset, bg_side, bg_tile, bg_coords))
-                if not _is_partial(bg_tile, bg_coords, door_anim):
-                    break
-                passed.add(bg_coords)
-
-        # fish-eye correction
-        depth = max(depth * depth_scale, 0.0001)
-        walls.append(WallColumn(depth, offset, side, hit_tile, tuple(bg_hits), tile_coords))
+            # Most columns end at the first hit and need no background records.
+            background: tuple[BgHit, ...] = ()
+            if hits:
+                hits.append(BgHit(depth, offset, side, tile, coords))
+                depth, offset, side, tile, coords = hits[0]
+                background = tuple(hits[1:])
+            walls.append(WallColumn(depth, offset, side, tile, background, coords))
+            break
     return walls

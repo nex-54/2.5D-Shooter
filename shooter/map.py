@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 FLOOR_TILE = 0
@@ -31,6 +31,44 @@ START_TILE: tuple[int, int] = (1, 1)
 def start_distance(col: int, row: int) -> int:
     """Manhattan distance in tiles from the player's start."""
     return abs(col - START_TILE[0]) + abs(row - START_TILE[1])
+
+
+def grid_crossings(
+    x1: float, y1: float, x2: float, y2: float
+) -> Iterator[tuple[float, int, int, int]]:
+    """Yield (fraction, col, row, side) for each tile entered after the starting tile.
+
+    Side 0 crosses a vertical edge, 1 a horizontal edge. At a corner, visit both
+    touching neighbors before the diagonal tile so even a grazing ray hits a wall.
+    """
+    col, row = math.floor(x1), math.floor(y1)
+    end_x, end_y = math.floor(x2), math.floor(y2)
+    dx, dy = x2 - x1, y2 - y1
+    step_x = 1 if dx > 0 else -1
+    step_y = 1 if dy > 0 else -1
+    # At each edge, the following parallel edge is always one tile farther away.
+    stride_x = abs(1 / dx) if col != end_x else math.inf
+    stride_y = abs(1 / dy) if row != end_y else math.inf
+    next_x = (col + (1 if dx > 0 else 0) - x1) / dx if col != end_x else math.inf
+    next_y = (row + (1 if dy > 0 else 0) - y1) / dy if row != end_y else math.inf
+    while col != end_x or row != end_y:
+        if abs(next_x - next_y) <= 1e-12:
+            fraction = min(next_x, next_y)
+            yield fraction, col + step_x, row, 0
+            yield fraction, col, row + step_y, 1
+            col += step_x
+            row += step_y
+            yield fraction, col, row, 1
+            next_x = next_x + stride_x if col != end_x else math.inf
+            next_y = next_y + stride_y if row != end_y else math.inf
+        elif next_x < next_y:
+            col += step_x
+            yield next_x, col, row, 0
+            next_x = next_x + stride_x if col != end_x else math.inf
+        else:
+            row += step_y
+            yield next_y, col, row, 1
+            next_y = next_y + stride_y if row != end_y else math.inf
 
 
 @dataclass
@@ -72,8 +110,7 @@ class LevelState:
 
     def is_solid(self, x: float, y: float) -> bool:
         """Check if a tile blocks rays (walls, exit, barrier, and door tiles)."""
-        t = self.tile_at(x, y)
-        return t == WALL_TILE or t == EXIT_TILE or t == BARRIER_TILE or t == DOOR_TILE
+        return self.tile_at(x, y) != FLOOR_TILE
 
     def blocks_sight(self, x: float, y: float) -> bool:
         """Check if a tile blocks sight and projectiles (walls, doors, and the exit).
@@ -100,34 +137,12 @@ class LevelState:
     ) -> tuple[float, tuple[int, int]] | None:
         """Return the first blocking tile and contact fraction along a grid segment."""
         cx, cy = math.floor(x1), math.floor(y1)
-        end_x, end_y = math.floor(x2), math.floor(y2)
         if blocks(cx, cy):
             return 0.0, (cx, cy)
 
-        dx = x2 - x1
-        dy = y2 - y1
-        step_x = 1 if dx > 0 else -1
-        step_y = 1 if dy > 0 else -1
-        while cx != end_x or cy != end_y:
-            # Parametric distances to the next grid boundaries. Stop stepping each
-            # axis once its destination cell is reached, including boundary endpoints.
-            next_x = (cx + (1 if dx > 0 else 0) - x1) / dx if cx != end_x else math.inf
-            next_y = (cy + (1 if dy > 0 else 0) - y1) / dy if cy != end_y else math.inf
-
-            fraction = max(0.0, min(1.0, min(next_x, next_y)))
-            if math.isclose(next_x, next_y, rel_tol=1e-12, abs_tol=1e-12):
-                if blocks(cx + step_x, cy):
-                    return fraction, (cx + step_x, cy)
-                if blocks(cx, cy + step_y):
-                    return fraction, (cx, cy + step_y)
-                cx += step_x
-                cy += step_y
-            elif next_x < next_y:
-                cx += step_x
-            else:
-                cy += step_y
-            if blocks(cx, cy):
-                return fraction, (cx, cy)
+        for fraction, col, row, _ in grid_crossings(x1, y1, x2, y2):
+            if blocks(col, row):
+                return max(0.0, min(1.0, fraction)), (col, row)
         return None
 
     def has_line_of_sight(self, x1: float, y1: float, x2: float, y2: float) -> bool:

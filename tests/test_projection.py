@@ -9,7 +9,7 @@ import pygame
 import pytest
 
 from shooter.constants import HEIGHT, TEX_SIZE, WIDTH
-from shooter.map import MAP_H, WALL_TILE, LevelState
+from shooter.map import BARRIER_TILE, MAP_H, WALL_TILE, LevelState
 from shooter.occlusion import DepthBuffer
 from shooter.raycaster import cast_rays
 from shooter.render_projection import Camera, project
@@ -35,6 +35,36 @@ def test_walls_seen_at_an_angle_keep_straight_edges(world: LevelState) -> None:
     (left, left_row), (right, right_row) = base[0], base[-1]
     slope = (right_row - left_row) / (right - left)
     assert max(abs(row - left_row - slope * (column - left)) for column, row in base) < 0.5
+
+
+@pytest.mark.parametrize(
+    "dx, dy", ((1, 1), (1, -1), (-1, 1), (-1, -1)), ids=("se", "ne", "sw", "nw")
+)
+@pytest.mark.parametrize("side", (0, 1), ids=("vertical", "horizontal"))
+def test_rendered_corner_matches_sight_and_targeting(
+    world: LevelState, dx: int, dy: int, side: int
+) -> None:
+    col, row = (5 + dx, 5) if side == 0 else (5, 5 + dy)
+    world.maze[row][col] = WALL_TILE
+    angle = math.atan2(dy, dx)
+    assert not world.has_line_of_sight(5.5, 5.5, 5.5 + dx, 5.5 + dy)
+    walls = cast_rays(world, 5.5, 5.5, angle)
+    center = walls[WIDTH // 2]
+    assert center.tile_coords == world.tile_in_front(5.5, 5.5, angle) == (col, row)
+    assert center.side == side
+    assert center.depth == pytest.approx(math.sqrt(0.5))
+    # Just one of the adjacent rays should miss this corner.
+    assert sum(walls[WIDTH // 2 + i].tile_coords == (col, row) for i in (-1, 1)) == 1
+
+
+def test_barrier_at_corner_does_not_hide_a_wall_touching_the_same_corner(world: LevelState) -> None:
+    world.maze[5][6] = BARRIER_TILE
+    world.maze[6][5] = WALL_TILE
+    center = cast_rays(world, 5.5, 5.5, math.pi / 4)[WIDTH // 2]
+    assert center.tile_coords == (6, 5)
+    assert len(center.bg_hits) == 1
+    assert center.bg_hits[0].tile_coords == (5, 6)
+    assert center.bg_hits[0].depth == center.depth
 
 
 def test_the_floor_meets_walls_at_their_base(world: LevelState, screen: pygame.Surface) -> None:
