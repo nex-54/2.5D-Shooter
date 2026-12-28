@@ -17,6 +17,7 @@ from shooter.constants import (
     GRAVITY,
     JUMP_VELOCITY,
     MAX_AMMO,
+    MAX_JUMP_HEIGHT,
     PICKUP_RADIUS,
     PLAYER_MARGIN,
     PLAYER_MAX_HP,
@@ -25,7 +26,7 @@ from shooter.constants import (
     PLAYER_SPRINT_MULT,
     WEAPONS,
 )
-from shooter.map import BARRIER_CLEARANCE, BARRIER_TILE, DOOR_TILE, FLOOR_TILE
+from shooter.map import BARRIER_HEIGHT, BARRIER_TILE, DOOR_TILE, FLOOR_TILE
 from shooter.sound import FOOTSTEP_SOUNDS
 from shooter.state import GameState, check_win_lose
 from shooter.types import DoorAnim, KeyState, Sfx
@@ -80,29 +81,31 @@ def update_player(
 
     old_px, old_py = state.px, state.py
     if dx != 0 or dy != 0:
-        # Landing on a barrier's edge leaves the player standing on it, free to step off.
-        on_barrier = state.jump_height < BARRIER_CLEARANCE and _footprint_hits(
-            state.px, state.py, lambda x, y: state.world.tile_at(x, y) == BARRIER_TILE
-        )
-        jh = 1.0 if on_barrier else state.jump_height
         exit_open = state.exit_open
 
         def solid(x: float, y: float) -> bool:
-            return state.world.is_blocked(x, y, jh, exit_open)
+            return state.world.is_blocked(x, y, state.jump_height, exit_open)
 
         state.px = _advance(state.px, dx, lambda x: _footprint_hits(x, state.py, solid))
         state.py = _advance(state.py, dy, lambda y: _footprint_hits(state.px, y, solid))
 
     if keys[pygame.K_SPACE] and state.on_ground:
         state.jump_vel = JUMP_VELOCITY
-        state.on_ground = False
     # Integrate constant acceleration exactly so long frames don't shorten jumps.
     state.jump_height += state.jump_vel * dt - 0.5 * GRAVITY * dt**2
     state.jump_vel -= GRAVITY * dt
-    if state.jump_height <= 0:
-        state.jump_height = 0
+    if state.jump_height > MAX_JUMP_HEIGHT:
+        state.jump_height = MAX_JUMP_HEIGHT
+        state.jump_vel = min(0.0, state.jump_vel)
+    over_barrier = _footprint_hits(
+        state.px, state.py, lambda x, y: state.world.tile_at(x, y) == BARRIER_TILE
+    )
+    ground = BARRIER_HEIGHT if over_barrier else 0.0
+    # A jump may cross a barrier's edge just below its top; let it keep rising.
+    state.on_ground = state.jump_height <= ground and state.jump_vel <= 0
+    if state.on_ground:
+        state.jump_height = ground
         state.jump_vel = 0
-        state.on_ground = True
 
     player_moved = state.px != old_px or state.py != old_py
     if player_moved and state.on_ground:

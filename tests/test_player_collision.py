@@ -177,6 +177,46 @@ def test_barriers_block_on_foot_but_can_be_jumped(
     assert state.px > 6 + PLAYER_MARGIN
 
 
+@pytest.mark.parametrize("dt", (16, 50))
+def test_a_walking_jump_lands_on_a_barrier_and_steps_down_beyond_it(
+    dt: int, sfx: Sfx, state: GameState, world: LevelState
+) -> None:
+    world.maze[5][5] = gmap.BARRIER_TILE
+    state.px, state.py, state.pa = 5 - PLAYER_MARGIN - 0.01, 5.5, 0.0
+    walk(sfx, state, 1, Keys(pygame.K_SPACE), dt=dt)
+    stood = False
+    while state.px < 6 + PLAYER_MARGIN:
+        walk(sfx, state, 1, dt=dt)
+        if 5 - PLAYER_MARGIN < state.px < 6 + PLAYER_MARGIN:
+            # The barrier used to vanish underfoot, dropping the player to the floor inside it.
+            assert state.jump_height >= gmap.BARRIER_CLEARANCE
+            stood |= state.on_ground and state.jump_height == gmap.BARRIER_HEIGHT
+    assert stood
+
+    # Walking off the far edge is a fall, so there is nothing to jump from.
+    assert not state.on_ground
+    walk(sfx, state, 1, Keys(pygame.K_SPACE), dt=dt)
+    assert state.jump_vel <= 0
+    walk(sfx, state, 20, dt=dt)
+    assert state.on_ground
+    assert state.jump_height == 0
+
+
+@pytest.mark.parametrize("dt", (16, 50))
+def test_jumping_on_a_barrier_keeps_the_camera_under_the_ceiling(
+    dt: int, sfx: Sfx, state: GameState, world: LevelState
+) -> None:
+    world.maze[5][5] = gmap.BARRIER_TILE
+    state.px, state.py, state.jump_height = 5.5, 5.5, gmap.BARRIER_HEIGHT
+    heights: list[float] = []
+    for _ in range(100):
+        update_player(state, dt, Keys(pygame.K_SPACE), set(), sfx)
+        heights.append(state.jump_height)
+    assert max(heights) > gmap.BARRIER_HEIGHT
+    assert max(heights) < 1 - EYE_HEIGHT
+    assert min(heights) == gmap.BARRIER_HEIGHT
+
+
 @pytest.mark.parametrize(
     "schedule",
     (*((dt,) * (300 // dt) for dt in (10, 20, 30, 50)), (17, 43, 31, 9) * 3),

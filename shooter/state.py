@@ -46,8 +46,8 @@ class GameState:
             px, py     -- world position (floats; integer part = tile col/row).
             pa         -- facing angle in radians, normalized to [0, 2*pi).
             jump_vel   -- vertical velocity (world units / ms), + = rising.
-            jump_height-- current height above ground (world units).
-            on_ground  -- True while jump_height == 0.
+            jump_height-- current height above the floor (world units).
+            on_ground  -- True while standing on the floor or on a barrier.
 
         Player combat
             hp              -- remaining hit points; <= 0 triggers game_over.

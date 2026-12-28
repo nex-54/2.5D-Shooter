@@ -19,7 +19,7 @@ BARRIER_TILE = 4
 DOOR_TILE = 5
 
 BARRIER_HEIGHT = 1 / 3  # in wall heights
-BARRIER_CLEARANCE = 0.3  # jump height that carries the player over a barrier
+BARRIER_CLEARANCE = 0.3  # jump height that carries the player onto a barrier
 
 MAP_W = 20
 MAP_H = 20

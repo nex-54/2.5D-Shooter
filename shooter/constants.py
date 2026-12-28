@@ -54,6 +54,7 @@ MOUSE_SENSITIVITY = 0.003
 # Peaks near 0.4 wall heights after 300 ms: over barriers, under the ceiling.
 JUMP_VELOCITY = 0.0027
 GRAVITY = 0.000009
+MAX_JUMP_HEIGHT = 0.42  # where the ceiling stops a jump that starts on a barrier
 
 
 class Weapon(IntEnum):
