@@ -138,8 +138,11 @@ def update_enemies(state: GameState, dt: int, sfx: Sfx) -> None:
     if state.spawn_grace > 0:
         state.spawn_grace -= dt
     navigation = Navigation(state.world, state.px, state.py)
-    for e in state.enemies:
+    # Nearest first, so enemies give way to those already closer to the player.
+    for e in sorted(state.enemies, key=lambda e: math.hypot(e.x - state.px, e.y - state.py)):
         e.update(state.world, state.px, state.py, dt, navigation)
+        if e.alive:
+            navigation.occupied.append((e.x, e.y))
         if (
             e.alive
             and state.hp > 0

@@ -2,12 +2,22 @@
 
 import math
 import random
+from itertools import combinations
 
 import pytest
 
 from shooter.combat import update_enemies
+from shooter.constants import ENEMY_SPACING
 from shooter.entities import Boss, Enemy, Scout, Spider
-from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE, FLOOR_TILE, WALL_TILE, LevelState
+from shooter.map import (
+    BARRIER_TILE,
+    DOOR_TILE,
+    EXIT_TILE,
+    FLOOR_TILE,
+    MAP_W,
+    WALL_TILE,
+    LevelState,
+)
 from shooter.state import GameState
 from shooter.types import Sfx
 
@@ -138,6 +148,46 @@ def test_alert_enemies_detour_until_they_can_attack(tile: int, state: GameState,
             break
 
     assert all(e.attacking and not e.moving for e in state.enemies)
+
+
+@pytest.mark.parametrize("corridor", (False, True), ids=("open", "corridor"))
+def test_a_chasing_group_spreads_out_and_then_holds_still(
+    corridor: bool, state: GameState, sfx: Sfx
+) -> None:
+    if corridor:
+        state.world.maze[4] = state.world.maze[6] = [WALL_TILE] * MAP_W
+    state.px, state.py = 3.5, 5.5
+    state.god_mode = True
+    # Starting on one spot in line with the player, they used to stay there for good.
+    state.enemies = [Enemy(9.5, 5.5) for _ in range(5)]
+    for enemy in state.enemies:
+        enemy.alert = True
+
+    for _ in range(150):
+        update_enemies(state, 50, sfx)
+
+    positions = [(e.x, e.y) for e in state.enemies]
+    assert min(math.dist(a, b) for a, b in combinations(positions, 2)) >= ENEMY_SPACING / 2
+    # Open ground has room for everyone to surround the player.
+    assert sum(e.attacking for e in state.enemies) >= (2 if corridor else 5)
+    # Those left waiting in a corridor stand still instead of milling about.
+    update_enemies(state, 50, sfx)
+    assert [(e.x, e.y) for e in state.enemies] == positions
+
+
+def test_attackers_step_apart_when_they_overlap(state: GameState, sfx: Sfx) -> None:
+    state.px, state.py = 3.5, 5.5
+    state.god_mode = True
+    near, far = Enemy(4.5, 5.5), Enemy(4.55, 5.5)
+    state.enemies = [far, near]
+
+    for _ in range(20):
+        update_enemies(state, 50, sfx)
+
+    assert near.attacking and far.attacking
+    # The one closer to the player has right of way.
+    assert (near.x, near.y) == (4.5, 5.5)
+    assert far.x - near.x >= ENEMY_SPACING / 2
 
 
 def test_chase_cannot_cut_through_diagonally_touching_walls(world: LevelState) -> None:

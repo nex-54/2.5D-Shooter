@@ -89,6 +89,7 @@ MAX_AMMO = (999, 50, 30, 1)
 EMPTY_CLICK_DELAY = 200  # ms before another empty-click sound
 
 DAMAGE_COOLDOWN_MS = 500
+ENEMY_SPACING = 0.4  # tiles chasing enemies keep from those nearer the player
 PICKUP_RADIUS = 0.6
 PISTOL_DAMAGE = 2
 SHOTGUN_PELLETS = 8

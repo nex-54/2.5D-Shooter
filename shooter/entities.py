@@ -129,6 +129,7 @@ class Enemy:
         self.attack_cooldown = 0
         self.alert = self.always_alert
         self.provoked = False  # once wounded, hunts the player at any distance
+        self.passing_side = 0  # +1 or -1 while going around another enemy
         self.wander_angle = self.rng.uniform(0, 2 * math.pi)
         self.wander_timer = 0
         self.anim_time = self.rng.uniform(0, 2 * math.pi)
@@ -166,6 +167,8 @@ class Enemy:
             return
         if dist < self.attack_range and world.has_line_of_sight(self.x, self.y, px, py):
             self.attacking = True
+            if navigation is not None:
+                self.x, self.y = navigation.make_room(self.x, self.y, self.speed * dt)
             return
         if (dist >= self.chase_range and not self.provoked) or (
             self.chase_requires_los and not world.has_line_of_sight(self.x, self.y, px, py)
@@ -176,7 +179,9 @@ class Enemy:
         if navigation is None:
             navigation = Navigation(world, px, py)
         old_x, old_y = self.x, self.y
-        self.x, self.y = navigation.advance(self.x, self.y, self.speed * dt)
+        self.x, self.y, self.passing_side = navigation.advance(
+            self.x, self.y, self.speed * dt, self.passing_side
+        )
         self.moving = self.x != old_x or self.y != old_y
 
     def _wander(self, world: LevelState, dt: int) -> None:
