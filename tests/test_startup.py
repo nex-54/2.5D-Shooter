@@ -132,35 +132,91 @@ for operation in ('init_sounds', 'run_game'):
 """)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="run.sh needs a POSIX shell")
-def test_run_script_finishes_failed_installs_and_applies_new_requirements(tmp_path: Path) -> None:
-    # Stand-ins for python3, pip, and the venv's python record each step without a network.
-    project, stubs = tmp_path / "project", tmp_path / "stubs"
-    project.mkdir()
-    stubs.mkdir()
-    shutil.copy("run.sh", project)
-    requirements = project / "requirements.txt"
-    requirements.write_text("numpy\n")
-    log, offline = tmp_path / "log", tmp_path / "offline"
-    for name, body in (
-        ("python3", f'mkdir -p "$3/bin" && cp "{stubs}/pip" "{stubs}/python" "$3/bin"'),
-        ("pip", f'[ ! -e "{offline}" ]'),
-        ("python", ""),
-    ):
-        stub = stubs / name
-        stub.write_text(f'#!/bin/sh\necho {name} >> "{log}"\n{body}\n')
-        stub.chmod(0o755)
+class Launcher:
+    """run.sh in a scratch project. Offline stand-ins for Python and pip log each step."""
 
-    def run() -> tuple[bool, list[str]]:
-        log.write_text("")
-        env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}
-        result = subprocess.run([project / "run.sh"], env=env, timeout=30, check=False)
-        return result.returncode == 0, log.read_text().split()
+    def __init__(self, root: Path) -> None:
+        self.project, self.tools = root / "project", root / "tools"
+        self.log, self.offline = root / "log", root / "offline"
+        self.error = ""
+        self.project.mkdir()
+        self.tools.mkdir()
+        shutil.copy("run.sh", self.project)
+        self.requirements = self.project / "requirements.txt"
+        self.requirements.write_text("numpy\n")
+        self.add_tool("pip", f'echo pip >> "{self.log}"\n[ ! -e "{self.offline}" ]')
+        self.install_python(3, 14, 0)
 
-    offline.touch()
-    assert run() == (False, ["python3", "pip"])
-    offline.unlink()
-    assert run() == (True, ["pip", "python"])
-    assert run() == (True, ["python"])
-    requirements.write_text("numpy\npygame-ce\n")
-    assert run() == (True, ["pip", "python"])
+    def add_tool(self, name: str, body: str) -> None:
+        tool = self.tools / name
+        tool.write_text(f"#!/bin/sh\n{body}\n")
+        tool.chmod(0o755)
+
+    def install_python(self, *version: int) -> None:
+        """Provide python3. Environments it creates get a copy, so they keep its version."""
+        self.add_tool(
+            "python3",
+            f"""case "$1" in
+-c) exec "{sys.executable}" -c "import sys; sys.version_info = {version}; $2" ;;
+--version) echo "Python {".".join(map(str, version))}"; exit ;;
+esac
+echo "${{0##*/}}" >> "{self.log}"
+[ "$1" = -m ] || exit 0
+# The real venv also leaves an existing interpreter alone unless told to clear it.
+[ "$3" != --clear ] || rm -rf .venv
+mkdir -p .venv/bin
+cp "{self.tools}/pip" .venv/bin
+[ -e .venv/bin/python ] || cp "$0" .venv/bin/python
+""",
+        )
+
+    def create_environment(self) -> None:
+        """Set up .venv completely, as an earlier launch would have."""
+        command = [self.tools / "python3", "-m", "venv", ".venv"]
+        subprocess.run(command, cwd=self.project, timeout=30, check=True)
+        shutil.copy(self.requirements, self.project / ".venv" / "installed-requirements.txt")
+
+    def run(self) -> tuple[bool, list[str]]:
+        """Return whether the game started, and the tools that ran."""
+        self.log.write_text("")
+        env = {**os.environ, "PATH": f"{self.tools}{os.pathsep}{os.environ['PATH']}"}
+        command = [self.project / "run.sh"]
+        result = subprocess.run(
+            command, env=env, capture_output=True, text=True, timeout=30, check=False
+        )
+        self.error = result.stderr
+        return result.returncode == 0, self.log.read_text().split()
+
+
+@pytest.fixture
+def launcher(tmp_path: Path) -> Launcher:
+    if os.name == "nt":
+        pytest.skip("run.sh needs a POSIX shell")
+    return Launcher(tmp_path)
+
+
+def test_run_script_finishes_failed_installs_and_applies_new_requirements(
+    launcher: Launcher,
+) -> None:
+    launcher.offline.touch()
+    assert launcher.run() == (False, ["python3", "pip"])
+    launcher.offline.unlink()
+    assert launcher.run() == (True, ["pip", "python"])
+    assert launcher.run() == (True, ["python"])
+    launcher.requirements.write_text("numpy\npygame-ce\n")
+    assert launcher.run() == (True, ["pip", "python"])
+
+
+def test_run_script_explains_an_old_python_and_recovers_after_an_upgrade(
+    launcher: Launcher,
+) -> None:
+    launcher.install_python(3, 13, 5)
+    assert launcher.run() == (False, [])
+    assert "Python 3.14 or newer is required" in launcher.error
+    assert "3.13.5" in launcher.error
+
+    # An environment made by the old version used to be reused forever.
+    launcher.create_environment()
+    launcher.install_python(3, 14, 0)
+    assert launcher.run() == (True, ["python3", "pip", "python"])
+    assert launcher.run() == (True, ["python"])
