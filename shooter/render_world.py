@@ -16,9 +16,7 @@ import pygame
 from numpy.typing import NDArray
 
 from shooter.constants import (
-    CEIL,
     EYE_HEIGHT,
-    FLOOR,
     HALF_VIEW_WIDTH,
     HEIGHT,
     TEX_SIZE,
@@ -43,7 +41,7 @@ def draw_floor_ceiling(
     px: float,
     py: float,
     pa: float,
-    textures: Textures | None,
+    textures: Textures,
     eye_height: float = EYE_HEIGHT,
     *,
     walls: list[WallColumn] | None = None,
@@ -59,13 +57,6 @@ def draw_floor_ceiling(
         scale = HEIGHT / np.array([w.opaque_depth for w in walls])
         tops = np.rint(horizon + (eye_height - 1.0) * scale)
         bottoms = np.rint(horizon + eye_height * scale)
-
-    if textures is None:
-        ceiling_end = max(0, int(tops.max()))
-        floor_start = min(HEIGHT, int(bottoms.min()))
-        pygame.draw.rect(screen, CEIL, (0, 0, WIDTH, ceiling_end))
-        pygame.draw.rect(screen, FLOOR, (0, floor_start, WIDTH, HEIGHT - floor_start))
-        return
 
     # Shut doors hide the ceiling inside their own tile. All others are in door_anim.
     doors = world.door_positions if door_anim is None else list(door_anim)
@@ -225,7 +216,7 @@ def _floor_ceiling_renderer(tex: Textures, screen: pygame.Surface) -> _FloorCeil
 
 
 _TEXTURE_NAMES = {EXIT_TILE: "exit", BARRIER_TILE: "barrier", DOOR_TILE: "door"}
-# Overlap the following column by one pixel at wall edges, as in the untextured pass.
+# Overlap the following column by one pixel at wall edges.
 _STRIP_WIDTH = 2
 type _ScaleStrip = Callable[[pygame.Surface, int, int, int, int], pygame.Surface]
 
@@ -246,7 +237,7 @@ def _draw_wall_slice(
     hit: WallColumn | BgHit,
     z_buffer: DepthBuffer,
     eye_height: float,
-    tex: Textures | None,
+    tex: Textures,
     door_anim: DoorAnimMap | None,
     scale_strip: _ScaleStrip,
 ) -> None:
@@ -256,8 +247,6 @@ def _draw_wall_slice(
         anim = door_anim.get(hit.tile_coords)
         if anim is not None:
             door_progress = anim["progress"]
-
-    cols = tex.columns[_TEXTURE_NAMES.get(hit_tile, "wall")] if tex is not None else None
 
     shade = max(30, 255 - int(depth * 18))
     if side == 1:
@@ -283,36 +272,32 @@ def _draw_wall_slice(
     vis_bot = min(HEIGHT, bottom)
     if vis_bot <= vis_top:
         return
-    if cols:
-        tx = int(offset * TEX_SIZE) % TEX_SIZE
-        strip: pygame.Surface = cols[tx]
-        slab_px = slab_h * scale
-        if slab_px <= 2 * HEIGHT:
-            first, last = 0, TEX_SIZE
-            strip_top, strip_bot = round(tex_top), bottom
-        else:
-            # Scale only the texels that reach the screen; a wall just in front
-            # of the camera projects several screens tall.
-            texel_h = slab_px / TEX_SIZE
-            first = max(0, int((vis_top - tex_top) / texel_h))
-            last = min(TEX_SIZE, math.ceil((vis_bot - tex_top) / texel_h))
-            strip_top = round(tex_top + first * texel_h)
-            strip_bot = round(tex_top + last * texel_h)
-        height = max(strip_bot, vis_bot) - strip_top
-        scaled = scale_strip(strip, first, last, height, shade)
-        screen.blit(
-            scaled, (x, vis_top), area=(0, vis_top - strip_top, _STRIP_WIDTH, vis_bot - vis_top)
-        )
+    tx = int(offset * TEX_SIZE) % TEX_SIZE
+    strip = tex.columns[_TEXTURE_NAMES.get(hit_tile, "wall")][tx]
+    slab_px = slab_h * scale
+    if slab_px <= 2 * HEIGHT:
+        first, last = 0, TEX_SIZE
+        strip_top, strip_bot = round(tex_top), bottom
     else:
-        color = (shade, shade // 2 + 40, shade // 3 + 20)
-        pygame.draw.rect(screen, color, (x, vis_top, _STRIP_WIDTH, vis_bot - vis_top))
+        # Scale only the texels that reach the screen; a wall just in front
+        # of the camera projects several screens tall.
+        texel_h = slab_px / TEX_SIZE
+        first = max(0, int((vis_top - tex_top) / texel_h))
+        last = min(TEX_SIZE, math.ceil((vis_bot - tex_top) / texel_h))
+        strip_top = round(tex_top + first * texel_h)
+        strip_bot = round(tex_top + last * texel_h)
+    height = max(strip_bot, vis_bot) - strip_top
+    scaled = scale_strip(strip, first, last, height, shade)
+    screen.blit(
+        scaled, (x, vis_top), area=(0, vis_top - strip_top, _STRIP_WIDTH, vis_bot - vis_top)
+    )
 
 
 def draw_3d(
     screen: pygame.Surface,
     walls: list[WallColumn],
     z_buffer: DepthBuffer,
-    textures: Textures | None,
+    textures: Textures,
     eye_height: float = EYE_HEIGHT,
     door_anim: DoorAnimMap | None = None,
 ) -> None:

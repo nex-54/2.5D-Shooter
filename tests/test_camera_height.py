@@ -17,6 +17,7 @@ from shooter.raycaster import cast_rays
 from shooter.render_sprites import Camera, draw_enemy
 from shooter.render_world import draw_3d, draw_floor_ceiling
 from shooter.types import Textures
+from tests.support import wall_textures
 
 JUMP_PEAK = EYE_HEIGHT + 0.4
 HORIZON = HEIGHT // 2
@@ -40,13 +41,10 @@ def test_horizon_stays_level_at_the_top_of_a_jump(
 
 
 def wall_rows(screen: pygame.Surface, world: LevelState, eye: float) -> tuple[int, int]:
-    """First and last+1 rows of the flat-shaded wall in the center column."""
-    draw_floor_ceiling(world, screen, 2.5, 5.5, 0.0, None, eye)
-    column = screen.subsurface((WIDTH // 2, 0, 1, HEIGHT))
-    before = pygame.surfarray.array3d(column)[0]
-    draw_3d(screen, cast_rays(world, 2.5, 5.5, 0.0), DepthBuffer(), None, eye)
-    after = pygame.surfarray.array3d(column)[0]
-    rows = np.flatnonzero((after != before).any(axis=1))
+    """First and last+1 rows of the wall in the center column."""
+    screen.fill((0, 0, 0))
+    draw_3d(screen, cast_rays(world, 2.5, 5.5, 0.0), DepthBuffer(), wall_textures(), eye)
+    rows = np.flatnonzero(pygame.surfarray.array3d(screen)[WIDTH // 2].any(axis=1))
     return int(rows[0]), int(rows[-1]) + 1
 
 
@@ -68,7 +66,7 @@ def test_barriers_stand_on_the_floor(eye: float, screen: pygame.Surface, world: 
     world.maze[5][4] = gmap.BARRIER_TILE
     scale = HEIGHT / 1.5
     depth = DepthBuffer()
-    draw_3d(screen, cast_rays(world, 2.5, 5.5, 0.0), depth, None, eye)
+    draw_3d(screen, cast_rays(world, 2.5, 5.5, 0.0), depth, wall_textures(), eye)
     rows = np.flatnonzero(np.isclose(depth.pixels[WIDTH // 2], 1.5))
     floor_row = HORIZON + eye * scale
     assert rows[-1] + 1 == pytest.approx(min(HEIGHT, floor_row), rel=0, abs=1)

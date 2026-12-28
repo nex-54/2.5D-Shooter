@@ -28,8 +28,6 @@ BLUE = (70, 130, 200)
 GRAY = (100, 100, 100)
 DARK = (40, 40, 40)
 YELLOW = (240, 220, 60)
-CEIL = (60, 60, 80)
-FLOOR = (80, 70, 60)
 
 TEX_SIZE = 64  # must stay a power of two for the floor renderer
 SAMPLE_RATE = 22050

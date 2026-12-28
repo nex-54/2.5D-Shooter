@@ -8,13 +8,13 @@ from unittest.mock import MagicMock, patch
 
 import pygame
 
-from shooter.constants import EXPLOSION_DURATION, HEIGHT, WIDTH, Weapon
+from shooter.constants import EXPLOSION_DURATION, HEIGHT, TEX_SIZE, WIDTH, Weapon
 from shooter.entities import HealthPack, Rocket, WeaponPickup
 from shooter.input import handle_events
 from shooter.map import MAP_H, MAP_W, LevelState
 from shooter.render_sprites import Billboard
 from shooter.state import GameState
-from shooter.types import Sfx
+from shooter.types import Sfx, Textures
 
 BACKGROUND = (17, 29, 41)
 
@@ -63,6 +63,14 @@ def make_screen() -> pygame.Surface:
     screen = pygame.Surface((WIDTH, HEIGHT))
     screen.fill(BACKGROUND)
     return screen
+
+
+def wall_textures() -> Textures:
+    """Plain, never black textures for tests about where walls, doors, and barriers appear."""
+    column = pygame.Surface((1, TEX_SIZE))
+    column.fill((200, 160, 120))
+    kinds = ("wall", "exit", "barrier", "door")
+    return Textures(columns=dict.fromkeys(kinds, [column] * TEX_SIZE))
 
 
 @contextmanager

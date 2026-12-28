@@ -15,7 +15,7 @@ from shooter.raycaster import cast_rays
 from shooter.render_world import draw_3d, draw_floor_ceiling
 from shooter.state import GameState, start_level
 from shooter.types import DoorAnim, DoorAnimMap, Textures
-from tests.support import BACKGROUND
+from tests.support import BACKGROUND, wall_textures
 
 
 @pytest.fixture
@@ -203,7 +203,7 @@ def test_skipping_hidden_rows_preserves_view_through_partial_obstacles(
     for row in (HEIGHT // 2 - 1, HEIGHT // 2 + 1):
         assert screen.get_at((WIDTH // 2, row))[:3] == BACKGROUND
     for target in (expected, screen):
-        draw_3d(target, walls, depth, None, eye, doors)
+        draw_3d(target, walls, depth, wall_textures(), eye, doors)
     assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")
 
 
@@ -230,5 +230,5 @@ def test_shortcuts_never_change_the_finished_view_of_a_door(
             draw_floor_ceiling(world, screen, px, py, pa, textures, walls=walls, door_anim=doors)
             assert pygame.image.tobytes(screen, "RGB") != pygame.image.tobytes(expected, "RGB")
             for target in (expected, screen):
-                draw_3d(target, walls, depth, None, door_anim=doors)
+                draw_3d(target, walls, depth, wall_textures(), door_anim=doors)
             assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")
