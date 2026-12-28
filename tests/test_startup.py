@@ -2,8 +2,10 @@
 
 import os
 import runpy
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -128,3 +130,37 @@ for operation in ('init_sounds', 'run_game'):
     assert not pygame.display.get_init(), operation
     assert pygame.mixer.get_init() is None, operation
 """)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="run.sh needs a POSIX shell")
+def test_run_script_finishes_failed_installs_and_applies_new_requirements(tmp_path: Path) -> None:
+    # Stand-ins for python3, pip, and the venv's python record each step without a network.
+    project, stubs = tmp_path / "project", tmp_path / "stubs"
+    project.mkdir()
+    stubs.mkdir()
+    shutil.copy("run.sh", project)
+    requirements = project / "requirements.txt"
+    requirements.write_text("numpy\n")
+    log, offline = tmp_path / "log", tmp_path / "offline"
+    for name, body in (
+        ("python3", f'mkdir -p "$3/bin" && cp "{stubs}/pip" "{stubs}/python" "$3/bin"'),
+        ("pip", f'[ ! -e "{offline}" ]'),
+        ("python", ""),
+    ):
+        stub = stubs / name
+        stub.write_text(f'#!/bin/sh\necho {name} >> "{log}"\n{body}\n')
+        stub.chmod(0o755)
+
+    def run() -> tuple[bool, list[str]]:
+        log.write_text("")
+        env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}
+        result = subprocess.run([project / "run.sh"], env=env, timeout=30, check=False)
+        return result.returncode == 0, log.read_text().split()
+
+    offline.touch()
+    assert run() == (False, ["python3", "pip"])
+    offline.unlink()
+    assert run() == (True, ["pip", "python"])
+    assert run() == (True, ["python"])
+    requirements.write_text("numpy\npygame-ce\n")
+    assert run() == (True, ["pip", "python"])
