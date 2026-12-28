@@ -19,9 +19,6 @@ class DepthBuffer:
     def __init__(self) -> None:
         self.pixels: NDArray[np.float32] = np.full((WIDTH, HEIGHT), np.inf, dtype=np.float32)
 
-    def clear(self) -> None:
-        self.pixels.fill(np.inf)
-
     def start_frame(self, walls: list[WallColumn]) -> None:
         """Fill all rows with the opaque wall depths before clipping partial obstacles."""
         depths = np.array([wall.opaque_depth for wall in walls], dtype=np.float32)
