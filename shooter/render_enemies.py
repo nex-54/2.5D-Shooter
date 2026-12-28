@@ -20,7 +20,7 @@ def draw_enemy(screen: pygame.Surface, enemy: Enemy, camera: Camera, z_buffer: D
     if view is None:
         return
     corrected, screen_x = view
-    sprite_h = min(int(HEIGHT / corrected * enemy.sprite_scale), HEIGHT * 2)
+    sprite_h = int(HEIGHT / corrected * enemy.sprite_scale)
     sprite_w = max(sprite_h // 2, 4)
     # Sprites span sprite_h above their feet, which rest on the floor.
     screen_y = floor_row(corrected, camera.eye_height) - sprite_h

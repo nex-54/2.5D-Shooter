@@ -136,3 +136,18 @@ def test_enemies_stand_on_the_floor_and_fit_under_the_ceiling(
         assert head[0] < ceiling + 0.05 * scale
     else:
         assert rows[0] > ceiling
+
+
+@pytest.mark.parametrize("depth", (0.21, 0.35, 1.0))
+@pytest.mark.parametrize("enemy_type", (Enemy, Scout, Boss), ids=("enemy", "scout", "boss"))
+def test_enemies_do_not_sink_as_the_player_walks_into_them(
+    depth: float, enemy_type: type[Enemy], screen: pygame.Surface
+) -> None:
+    enemy = enemy_type(2.5 + depth, 5.5)
+    enemy.anim_time = 0.0
+    screen.fill((0, 0, 0))
+    # Heads rise 11% above the nominal height. An eye level with the top sees it at the horizon.
+    eye = enemy.sprite_scale * 1.11
+    draw_enemy(screen, enemy, Camera(2.5, 5.5, 0.0, eye), DepthBuffer())
+    center = pygame.surfarray.array3d(screen)[WIDTH // 2].any(axis=1)
+    assert np.flatnonzero(center)[0] == pytest.approx(HORIZON, rel=0, abs=5)
