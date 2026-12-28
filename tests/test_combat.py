@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
@@ -130,3 +131,25 @@ def test_nonlethal_damage_and_zero_damage(sfx: Sfx, sounds: SoundMocks) -> None:
     assert not apply_hit(enemy, sfx, 0)
     assert enemy.hp == 1
     sounds["enemy_hurt"].play.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "enemy_type", (Enemy, Scout, Spider, Boss), ids=("enemy", "scout", "spider", "boss")
+)
+def test_wounded_enemies_chase_from_beyond_their_usual_range(
+    enemy_type: type[Enemy], sfx: Sfx, state: GameState
+) -> None:
+    state.px, state.py = 1.5, 5.5
+    wounded = enemy_type(17.5, 5.5, random.Random(0))
+    unhurt = enemy_type(17.5, 10.5, random.Random(0))
+    state.enemies = [wounded, unhurt]
+    assert not apply_hit(wounded, sfx)
+
+    for _ in range(10):
+        update_enemies(state, 50, sfx)
+
+    full_stride = enemy_type.speed * 500
+    assert wounded.x == pytest.approx(17.5 - full_stride)
+    assert wounded.moving
+    # Wandering is slower than chasing, whichever way it goes.
+    assert math.hypot(unhurt.x - 17.5, unhurt.y - 10.5) < full_stride * 0.9

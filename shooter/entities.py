@@ -128,6 +128,7 @@ class Enemy:
         self.damage_timer = 0
         self.attack_cooldown = 0
         self.alert = self.always_alert
+        self.provoked = False  # once wounded, hunts the player at any distance
         self.wander_angle = self.rng.uniform(0, 2 * math.pi)
         self.wander_timer = 0
         self.anim_time = self.rng.uniform(0, 2 * math.pi)
@@ -154,7 +155,7 @@ class Enemy:
         self.attacking = False
 
         dist = math.hypot(px - self.x, py - self.y)
-        if not self.always_alert:
+        if not self.always_alert and not self.provoked:
             if not self.alert and dist < self.detect_range:
                 self.alert = world.has_line_of_sight(self.x, self.y, px, py)
             elif dist > self.lose_range:
@@ -166,7 +167,7 @@ class Enemy:
         if dist < self.attack_range and world.has_line_of_sight(self.x, self.y, px, py):
             self.attacking = True
             return
-        if dist >= self.chase_range or (
+        if (dist >= self.chase_range and not self.provoked) or (
             self.chase_requires_los and not world.has_line_of_sight(self.x, self.y, px, py)
         ):
             self._wander(world, dt)
@@ -211,6 +212,7 @@ class Enemy:
         if self.hp <= 0:
             self.alive = False
             return True
+        self.alert = self.provoked = True
         return False
 
 
