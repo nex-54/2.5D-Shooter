@@ -31,7 +31,7 @@ YELLOW = (240, 220, 60)
 CEIL = (60, 60, 80)
 FLOOR = (80, 70, 60)
 
-TEX_SIZE = 64
+TEX_SIZE = 64  # must stay a power of two for the floor renderer
 SAMPLE_RATE = 22050
 MASTER_VOLUME = 0.20
 EFFECTS_VOLUME = 0.20

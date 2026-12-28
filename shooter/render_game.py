@@ -101,7 +101,15 @@ def draw_frame(
     eye = EYE_HEIGHT + state.jump_height
     walls = cast_rays(state.world, state.px, state.py, state.pa, state.door_anim)
     draw_floor_ceiling(
-        state.world, screen, state.px, state.py, state.pa, textures, eye, walls=walls
+        state.world,
+        screen,
+        state.px,
+        state.py,
+        state.pa,
+        textures,
+        eye,
+        walls=walls,
+        door_anim=state.door_anim,
     )
     draw_3d(screen, walls, z_buffer, textures, eye, door_anim=state.door_anim)
     exit_color = (20, 80, 20) if state.exit_open else (110, 20, 20)

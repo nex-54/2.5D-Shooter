@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pygame
 import pytest
@@ -11,7 +13,8 @@ from shooter.map import BARRIER_TILE, DOOR_TILE, FLOOR_TILE, LevelState
 from shooter.occlusion import DepthBuffer
 from shooter.raycaster import cast_rays
 from shooter.render_world import draw_3d, draw_floor_ceiling
-from shooter.types import DoorAnimMap, Textures
+from shooter.state import GameState, start_level
+from shooter.types import DoorAnim, DoorAnimMap, Textures
 from tests.support import BACKGROUND
 
 
@@ -30,6 +33,13 @@ def textures() -> Textures:
             "door": np.full((TEX_SIZE, TEX_SIZE, 3), (100, 120, 140), np.float32),
         }
     )
+
+
+def assert_color(
+    screen: pygame.Surface, point: tuple[int, int], expected: tuple[int, int, int]
+) -> None:
+    """Brightness moves in steps, each within one color level of continuous shading."""
+    assert screen.get_at(point)[:3] == pytest.approx(expected, abs=1), point
 
 
 def test_sampled_pixels_match_recorded_baseline(
@@ -106,7 +116,7 @@ def test_sampled_pixels_match_recorded_baseline(
         screen.fill((1, 2, 3))
         draw_floor_ceiling(world, screen, px, py, pa, textures, eye)
         for point, color in zip(points, colors, strict=True):
-            assert screen.get_at(point)[:3] == color, ((px, py, pa, eye), point)
+            assert_color(screen, point, color)
         assert not screen.get_locked()
 
 
@@ -138,7 +148,7 @@ def test_door_ceiling_updates_after_level_layout_changes(
     ):
         world.door_positions[:] = doors
         draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures)
-        assert screen.get_at((512, 200))[:3] == color, doors
+        assert_color(screen, (512, 200), color)
 
 
 def test_replacing_textures_refreshes_cached_samples(
@@ -152,8 +162,8 @@ def test_replacing_textures_refreshes_cached_samples(
     assert screen.get_at((512, 200))[:3] == (0, 0, 0)
     assert screen.get_at((411, 703))[:3] == (0, 0, 0)
     draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures)
-    assert screen.get_at((512, 200))[:3] == (75, 90, 75)
-    assert screen.get_at((411, 703))[:3] == (141, 69, 98)
+    assert_color(screen, (512, 200), (75, 90, 75))
+    assert_color(screen, (411, 703), (141, 69, 98))
 
 
 def test_reused_buffers_render_to_a_new_surface(textures: Textures, world: LevelState) -> None:
@@ -162,8 +172,8 @@ def test_reused_buffers_render_to_a_new_surface(textures: Textures, world: Level
         screen = pygame.Surface((WIDTH, HEIGHT), depth=bits)
         screen.fill((1, 2, 3))
         draw_floor_ceiling(world, screen, 1.5, 1.5, 0.0, textures)
-        assert screen.get_at((512, 200))[:3] == (75, 90, 75), bits
-        assert screen.get_at((411, 703))[:3] == (141, 69, 98), bits
+        assert_color(screen, (512, 200), (75, 90, 75))
+        assert_color(screen, (411, 703), (141, 69, 98))
         assert not screen.get_locked()
 
 
@@ -195,3 +205,30 @@ def test_skipping_hidden_rows_preserves_view_through_partial_obstacles(
     for target in (expected, screen):
         draw_3d(target, walls, depth, None, eye, doors)
     assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")
+
+
+@pytest.mark.parametrize("progress", (None, 0.4, 0.9, 1.0), ids=("shut", "moving", "high", "open"))
+def test_shortcuts_never_change_the_finished_view_of_a_door(
+    progress: float | None, screen: pygame.Surface, textures: Textures, depth: DepthBuffer
+) -> None:
+    state = GameState(seed=0)
+    start_level(state, 1)
+    world = state.world
+    for col, row in world.door_positions[:2]:
+        doors: DoorAnimMap = {}
+        if progress is not None:
+            doors[col, row] = DoorAnim(phase="opening", progress=progress, timer=0)
+        world.maze[row][col] = FLOOR_TILE if progress == 1.0 else DOOR_TILE
+        dx, dy = (1, 0) if world.maze[row][col - 1] == FLOOR_TILE else (0, 1)
+        # Up close, the ceiling inside the doorway shows below a door that is nearly up.
+        for distance, turn in ((0.8, 0.0), (0.8, 0.5), (1.4, -0.2)):
+            px, py = col + 0.5 - dx * distance, row + 0.5 - dy * distance
+            pa = math.atan2(dy, dx) + turn
+            walls = cast_rays(world, px, py, pa, doors)
+            expected = screen.copy()
+            draw_floor_ceiling(world, expected, px, py, pa, textures)
+            draw_floor_ceiling(world, screen, px, py, pa, textures, walls=walls, door_anim=doors)
+            assert pygame.image.tobytes(screen, "RGB") != pygame.image.tobytes(expected, "RGB")
+            for target in (expected, screen):
+                draw_3d(target, walls, depth, None, door_anim=doors)
+            assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")

@@ -54,7 +54,7 @@ Screen columns are evenly spaced on a flat view plane. The raycaster, sprite pro
 `draw_frame` composes the frame in this order:
 
 1. `raycaster.cast_rays` returns one `WallColumn` per screen column (`NUM_RAYS == WIDTH`). Partial obstacles (barriers, animating doors) add `bg_hits`, and the ray continues until it reaches a full wall.
-2. `draw_floor_ceiling` renders with NumPy from `Textures.samples`.
+2. `draw_floor_ceiling` looks up pre-shaded `Textures.samples` colors with NumPy, only between the columns that walls leave open. It takes `door_anim` because every door that isn't fully shut can show the ceiling inside its tile.
 3. `draw_3d` paints `bg_hits` from far to near, then the foreground slice. It records per-pixel depth in `occlusion.DepthBuffer`.
 4. `draw_world_sprites` sorts every sprite by **camera-space depth** (not radial distance). Each sprite draws through the `z_buffer.sprite(...)` context manager, which clips it pixel by pixel against walls.
 5. Damage flash, minimap, crosshair, weapon view-model, HUD.

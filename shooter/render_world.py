@@ -46,179 +46,180 @@ def draw_floor_ceiling(
     eye_height: float = EYE_HEIGHT,
     *,
     walls: list[WallColumn] | None = None,
+    door_anim: DoorAnimMap | None = None,
 ) -> None:
-    """Skip rows that the next wall pass will cover across the entire screen."""
+    """Draw the floor and ceiling, skipping most of what the next wall pass will cover."""
     horizon = HEIGHT // 2
-    ceiling_end = floor_start = horizon
+    # The rows where each column's ceiling ends and its floor starts.
+    tops = bottoms = np.full(WIDTH, horizon, dtype=np.float64)
     if walls is not None and len(walls) == WIDTH:
         # The last hit is opaque even behind barriers and retracting doors.
-        # The farthest such wall has the shortest span. Match _draw_wall_slice's rounding.
-        farthest = max(w.bg_hits[-1].depth if w.bg_hits else w.depth for w in walls)
-        scale = HEIGHT / farthest
-        ceiling_end = max(0, round(horizon + (eye_height - 1.0) * scale))
-        floor_start = min(HEIGHT, round(horizon + eye_height * scale))
-        if ceiling_end == 0 and floor_start == HEIGHT:
-            return
+        # Match _draw_wall_slice's rounding.
+        scale = HEIGHT / np.array([w.bg_hits[-1].depth if w.bg_hits else w.depth for w in walls])
+        tops = np.rint(horizon + (eye_height - 1.0) * scale)
+        bottoms = np.rint(horizon + eye_height * scale)
 
     if textures is None:
+        ceiling_end = max(0, int(tops.max()))
+        floor_start = min(HEIGHT, int(bottoms.min()))
         pygame.draw.rect(screen, CEIL, (0, 0, WIDTH, ceiling_end))
         pygame.draw.rect(screen, FLOOR, (0, floor_start, WIDTH, HEIGHT - floor_start))
         return
 
-    renderer = _floor_ceiling_renderer(textures)
-    renderer.draw(world, screen, px, py, pa, eye_height, ceiling_end, max(horizon + 1, floor_start))
+    # Shut doors hide the ceiling inside their own tile. All others are in door_anim.
+    doors = world.door_positions if door_anim is None else list(door_anim)
+    renderer = _floor_ceiling_renderer(textures, screen)
+    renderer.draw(screen, px, py, pa, eye_height, tops, bottoms, doors)
+
+
+_TEX_SHIFT = TEX_SIZE.bit_length() - 1
 
 
 class _FloorCeilingRenderer:
-    """Reuse small row buffers instead of creating full-screen float arrays."""
+    """Draw textured rows in small batches, looking up each pixel's finished color."""
 
-    # 32 rows keep the working buffers near 2 MiB at the default resolution.
+    # 32 rows keep the working buffers near 1 MiB at the default resolution.
     _BATCH_ROWS = 32
+    # Brightness falls with distance to a minimum. This many steps between the two keep
+    # every color within one level (of 255) of continuous shading.
+    _DARKEST = 0.12
+    _SHADES = 128
 
-    def __init__(self, textures: Textures) -> None:
+    def __init__(self, textures: Textures, screen: pygame.Surface) -> None:
         self.textures = textures
-        shape = (self._BATCH_ROWS, WIDTH)
-        self.world_x: NDArray[np.float64] = np.empty(shape, dtype=np.float64)
-        self.world_y: NDArray[np.float64] = np.empty(shape, dtype=np.float64)
-        self.scaled: NDArray[np.float64] = np.empty(shape, dtype=np.float64)
-        self.indices: NDArray[np.intp] = np.empty(shape, dtype=np.intp)
-        self.scratch: NDArray[np.intp] = np.empty(shape, dtype=np.intp)
-        self.cells: NDArray[np.intp] = np.empty(shape, dtype=np.intp)
-        self.door_mask: NDArray[np.bool_] = np.empty(shape, dtype=np.bool_)
-        self.samples: NDArray[np.float32] = np.empty((*shape, 3), dtype=np.float32)
+        self.pixel_format = screen.get_masks()
 
-        # A single lookup selects floor, ceiling, or the darkened door frame.
+        # Floor, ceiling, and darkened door frame texels, repeated for each shade.
         # Textures are generated once at startup and remain unchanged thereafter.
-        self.atlas: NDArray[np.float32] = np.concatenate(
+        atlas = np.concatenate(
             (
                 textures.samples["floor"].reshape(-1, 3),
                 textures.samples["ceil"].reshape(-1, 3),
                 (textures.samples["door"] * 0.65).reshape(-1, 3),
             )
         )
+        shades = np.linspace(self._DARKEST, 1.0, self._SHADES, dtype=np.float32)
+        shaded = (atlas * shades[:, None, None]).astype(np.uint8)
+        # Let pygame convert the colors to the screen's own pixel values.
+        table = pygame.Surface(shaded.shape[:2], 0, screen)
+        pygame.surfarray.blit_array(table, shaded)
+        self.atlas_size = len(atlas)
+        self.colors: NDArray[np.int32] = pygame.surfarray.array2d(table).ravel()
+
+        size = self._BATCH_ROWS * WIDTH
+        self.scaled: NDArray[np.float64] = np.empty(size, dtype=np.float64)
+        self.texels_x: NDArray[np.intp] = np.empty(size, dtype=np.intp)
+        self.texels_y: NDArray[np.intp] = np.empty(size, dtype=np.intp)
+        self.pixels: NDArray[np.int32] = np.empty(size, dtype=self.colors.dtype)
         # Each column's place on the view plane at depth 1, matching raycaster.cast_rays.
         self.plane_offsets: NDArray[np.float64] = np.linspace(
             -HALF_VIEW_WIDTH, HALF_VIEW_WIDTH, WIDTH, endpoint=False
         )
-        self.rows: NDArray[np.float64] = np.arange(HEIGHT, dtype=np.float64)
-        self.dists: NDArray[np.float64] = np.empty(HEIGHT, dtype=np.float64)
-        self.shades: NDArray[np.float64] = np.empty(HEIGHT, dtype=np.float64)
-        self.eye_height: float | None = None
-        self.door_positions: tuple[tuple[int, int], ...] | None = None
-        self.door_grid: NDArray[np.bool_] = np.zeros(MAP_W * MAP_H, dtype=np.bool_)
 
     def draw(
         self,
-        world: LevelState,
         screen: pygame.Surface,
         px: float,
         py: float,
         pa: float,
         eye_height: float,
-        ceiling_end: int,
-        floor_start: int,
+        tops: NDArray[np.float64],
+        bottoms: NDArray[np.float64],
+        doors: list[tuple[int, int]],
     ) -> None:
         horizon = HEIGHT // 2
-        if eye_height != self.eye_height:
-            np.subtract(self.rows, horizon, out=self.dists)
-            np.abs(self.dists, out=self.dists)
-            # The horizon itself is skipped; avoid dividing by zero there.
-            np.maximum(self.dists, 1, out=self.dists)
-            # Rows above the horizon meet the ceiling and rows below meet the
-            # floor, at the distance where that plane's gap to the eye projects.
-            above, below = self.dists[:horizon], self.dists[horizon:]
-            np.divide(HEIGHT * (1.0 - eye_height), above, out=above)
-            np.divide(HEIGHT * eye_height, below, out=below)
-            np.multiply(self.dists, 0.07, out=self.shades)
-            np.subtract(1.0, self.shades, out=self.shades)
-            np.clip(self.shades, 0.12, 1.0, out=self.shades)
-            self.eye_height = eye_height
+        rows = np.arange(HEIGHT)
+        # Rows above the horizon meet the ceiling and rows below meet the floor, at the
+        # distance where that plane's gap to the eye projects. The horizon itself is
+        # skipped; avoid dividing by zero there.
+        gaps = np.where(rows < horizon, 1.0 - eye_height, eye_height)
+        dists = HEIGHT * gaps / np.maximum(np.abs(rows - horizon), 1)
+        shades = np.clip(1.0 - dists * 0.07, self._DARKEST, 1.0)
+        steps = np.rint((shades - self._DARKEST) / (1.0 - self._DARKEST) * (self._SHADES - 1))
+        # Where each row's texels start in the color table.
+        offsets = steps.astype(np.intp) * self.atlas_size
+        offsets[:horizon] += TEX_SIZE**2
 
-        # Compare values so switching level instances refreshes the door mask.
-        doors = tuple(world.door_positions)
-        if doors != self.door_positions:
-            self.door_grid.fill(False)
-            for c, r in doors:
-                self.door_grid[c * MAP_H + r] = True
-            self.door_positions = doors
+        # The ceiling inside a doorway uses the door frame's texels instead.
+        door_frames: NDArray[np.intp] | None = None
+        if doors:
+            door_frames = np.zeros(MAP_W * MAP_H, dtype=np.intp)
+            for col, row in doors:
+                door_frames[col * MAP_H + row] = TEX_SIZE**2
 
         # Row distances are perpendicular to the view direction, like wall
         # depths, so rays run to a flat camera plane instead of unit length.
         # Unit rays bend floor lines into arcs and misalign them with walls.
         cos_a, sin_a = math.cos(pa), math.sin(pa)
-        ray_x = cos_a - sin_a * self.plane_offsets
-        ray_y = sin_a + cos_a * self.plane_offsets
-        # Row-major traversal matches the surface layout and improves locality.
-        pix = pygame.surfarray.pixels3d(screen).transpose(1, 0, 2)
-        try:
-            self._draw_rows(pix, 0, ceiling_end, True, px, py, ray_x, ray_y)
-            self._draw_rows(pix, floor_start, HEIGHT, False, px, py, ray_x, ray_y)
-        finally:
-            del pix
+        ray_x = (cos_a - sin_a * self.plane_offsets) * TEX_SIZE
+        ray_y = (sin_a + cos_a * self.plane_offsets) * TEX_SIZE
 
-    def _draw_rows(
+        ceiling_end = int(tops.max())
+        floor_start = max(horizon + 1, int(bottoms.min()))
+        for start, end in ((0, ceiling_end), (floor_start, HEIGHT)):
+            for y in range(start, end, self._BATCH_ROWS):
+                stop = min(y + self._BATCH_ROWS, end)
+                # In these rows, everything beyond the outermost visible columns is wall.
+                visible = np.flatnonzero(tops > y if y < horizon else bottoms < stop)
+                left, right = int(visible[0]), int(visible[-1]) + 1
+                texels = self._find_texels(
+                    dists[y:stop, None],
+                    (ray_x[left:right], ray_y[left:right]),
+                    (px * TEX_SIZE, py * TEX_SIZE),
+                    door_frames if y < horizon else None,
+                )
+                texels += offsets[y:stop, None]
+                pixels = self.pixels[: texels.size].reshape(texels.shape)
+                # mode='clip' avoids np.take's default temporary output buffer;
+                # the texels are always inside the table.
+                np.take(self.colors, texels, out=pixels, mode="clip")
+                area = screen.subsurface((left, y, right - left, stop - y))
+                pygame.surfarray.blit_array(area, pixels.T)
+
+    def _find_texels(
         self,
-        pix: NDArray[np.uint8],
-        start: int,
-        end: int,
-        ceiling: bool,
-        px: float,
-        py: float,
-        ray_x: NDArray[np.float64],
-        ray_y: NDArray[np.float64],
-    ) -> None:
-        for y in range(start, end, self._BATCH_ROWS):
-            stop = min(y + self._BATCH_ROWS, end)
-            count = stop - y
-            wx, wy = self.world_x[:count], self.world_y[:count]
-            scaled = self.scaled[:count]
-            indices, scratch = self.indices[:count], self.scratch[:count]
-            samples = self.samples[:count]
-            np.multiply(self.dists[y:stop, None], ray_x[None, :], out=wx)
-            np.add(wx, px, out=wx)
-            np.multiply(self.dists[y:stop, None], ray_y[None, :], out=wy)
-            np.add(wy, py, out=wy)
-            np.multiply(wx, TEX_SIZE, out=scaled)
-            np.copyto(indices, scaled, casting="unsafe")
-            np.multiply(wy, TEX_SIZE, out=scaled)
-            np.copyto(scratch, scaled, casting="unsafe")
-            # Masking is equivalent to modulo, including negative coordinates,
-            # for power-of-two textures. Retain modulo for other texture sizes.
-            if TEX_SIZE & (TEX_SIZE - 1) == 0:
-                np.bitwise_and(indices, TEX_SIZE - 1, out=indices)
-                np.bitwise_and(scratch, TEX_SIZE - 1, out=scratch)
-            else:
-                np.remainder(indices, TEX_SIZE, out=indices)
-                np.remainder(scratch, TEX_SIZE, out=scratch)
-            np.multiply(indices, TEX_SIZE, out=indices)
-            np.add(indices, scratch, out=indices)
+        dists: NDArray[np.float64],
+        rays: tuple[NDArray[np.float64], NDArray[np.float64]],
+        origin: tuple[float, float],
+        door_frames: NDArray[np.intp] | None,
+    ) -> NDArray[np.intp]:
+        """Follow rays from the origin, in texels, to an index within the repeating texture."""
+        shape = len(dists), len(rays[0])
+        size = shape[0] * shape[1]
+        scaled = self.scaled[:size].reshape(shape)
+        x, y = self.texels_x[:size].reshape(shape), self.texels_y[:size].reshape(shape)
+        for texels, ray, start in zip((x, y), rays, origin, strict=True):
+            np.multiply(dists, ray, out=scaled)
+            np.add(scaled, start, out=scaled)
+            np.copyto(texels, scaled, casting="unsafe")
 
-            if ceiling:
-                cells, mask = self.cells[:count], self.door_mask[:count]
-                np.copyto(cells, wx, casting="unsafe")
-                np.clip(cells, 0, MAP_W - 1, out=cells)
-                np.multiply(cells, MAP_H, out=cells)
-                np.copyto(scratch, wy, casting="unsafe")
-                np.clip(scratch, 0, MAP_H - 1, out=scratch)
-                np.add(cells, scratch, out=cells)
-                np.take(self.door_grid, cells, out=mask, mode="clip")
-                np.add(indices, TEX_SIZE**2, out=indices)
-                np.add(indices, TEX_SIZE**2, out=indices, where=mask)
-
-            # mode='clip' avoids np.take's default temporary output buffer;
-            # indices have already been wrapped into the atlas's valid range.
-            np.take(self.atlas, indices, axis=0, out=samples, mode="clip")
-            np.multiply(samples, self.shades[y:stop, None, None], out=pix[y:stop], casting="unsafe")
+        # Shifting and masking are fast division and modulo by a power of two.
+        frames: NDArray[np.intp] | None = None
+        if door_frames is not None:
+            # Tiles beyond the map can alias others, but the outer walls always hide them.
+            tiles = (x >> _TEX_SHIFT) * MAP_H + (y >> _TEX_SHIFT)
+            frames = np.take(door_frames, tiles, mode="clip")
+        np.bitwise_and(x, TEX_SIZE - 1, out=x)
+        np.bitwise_and(y, TEX_SIZE - 1, out=y)
+        np.multiply(x, TEX_SIZE, out=x)
+        np.add(x, y, out=x)
+        if frames is not None:
+            np.add(x, frames, out=x)
+        return x
 
 
 _fc_renderer: _FloorCeilingRenderer | None = None
 
 
-def _floor_ceiling_renderer(tex: Textures) -> _FloorCeilingRenderer:
-    """Keep the cache bounded to one texture set."""
+def _floor_ceiling_renderer(tex: Textures, screen: pygame.Surface) -> _FloorCeilingRenderer:
+    """Keep the cache bounded to one texture set and pixel format."""
     global _fc_renderer
-    if _fc_renderer is None or _fc_renderer.textures is not tex:
-        _fc_renderer = _FloorCeilingRenderer(tex)
+    if (
+        _fc_renderer is None
+        or _fc_renderer.textures is not tex
+        or _fc_renderer.pixel_format != screen.get_masks()
+    ):
+        _fc_renderer = _FloorCeilingRenderer(tex, screen)
     return _fc_renderer
 
 
