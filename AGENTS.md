@@ -55,7 +55,7 @@ Vertical units are wall heights: floor 0, ceiling 1, eye `EYE_HEIGHT + jump_heig
 2. `draw_floor_ceiling` renders with NumPy from `Textures.samples`.
 3. `draw_3d` paints `bg_hits` from far to near, then the foreground slice. It records per-pixel depth in `occlusion.DepthBuffer`.
 4. `draw_world_sprites` sorts every sprite by **camera-space depth** (not radial distance). Each sprite draws through the `z_buffer.sprite(...)` context manager, which clips it pixel by pixel against walls.
-5. Minimap, crosshair, weapon view-model, HUD.
+5. Damage flash, minimap, crosshair, weapon view-model, HUD.
 
 To add a sprite type, add it to the union and dispatch in `draw_world_sprites`, and draw it through `DepthBuffer.sprite` so partial occlusion works.
 

@@ -1,5 +1,5 @@
 """
-2D overlay rendering: minimap, crosshair, and HUD (HP, ammo, kills, weapon, level).
+2D overlay rendering: damage flash, minimap, crosshair, and HUD (HP, ammo, kills, weapon, level).
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import pygame.freetype
 
 from shooter.constants import (
     BLUE,
+    DAMAGE_COOLDOWN_MS,
     DARK,
     GRAY,
     GREEN,
@@ -33,6 +34,13 @@ _MINIMAP_TILE_COLORS = {
     BARRIER_TILE: (180, 140, 60),
     DOOR_TILE: (140, 80, 40),
 }
+
+
+def draw_damage_flash(screen: pygame.Surface, damage_cooldown: int) -> None:
+    """Redden the view after a hit, fading as the player's brief immunity runs out."""
+    if damage_cooldown > 0:
+        red = int(90 * damage_cooldown / DAMAGE_COOLDOWN_MS)
+        screen.fill((red, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
 
 def draw_minimap(
