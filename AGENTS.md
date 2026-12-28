@@ -8,7 +8,7 @@ Before task work, read [README.md](README.md) in full; it's the source for requi
 
 ## Project Structure & Module Organization
 
-In `shooter/`, `app.py` handles startup/shutdown, `game.py` orchestrates frames, and `input.py`, `simulation.py`, and `combat.py` handle gameplay. `state.py` and `map.py` own state; `entities.py` defines enemies, pickups, and spawning.
+In `shooter/`, `app.py` handles startup/shutdown, `game.py` orchestrates frames, and `input.py`, `simulation.py`, and `combat.py` handle gameplay. `state.py` and `map.py` own state; `entities.py` defines enemies, pickups, and spawning; `navigation.py` steers chasing enemies.
 
 Rendering uses `render_*.py`, `raycaster.py`, and `occlusion.py`. Shared definitions live in `constants.py` and `types.py`. Runtime assets come from `textures.py`, `sound.py`, and `weapon_models.py` (weapon artwork). `screenshots/` holds README illustrations; `tests/` holds tests, shared pytest fixtures in `tests/conftest.py`, and reusable helpers in `tests/support.py`.
 
@@ -45,6 +45,12 @@ Rendering uses `render_*.py`, `raycaster.py`, and `occlusion.py`. Shared definit
 Door animation lives in `state.door_anim`, keyed by `(col, row)`. A fully open door is **rewritten to `FLOOR_TILE`** in the maze. It is rewritten to `DOOR_TILE` when closing starts, which only happens when the tile is unoccupied. During animation the tile id alone doesn't tell you whether a door is there.
 
 Vertical units are wall heights: floor 0, ceiling 1, eye `EYE_HEIGHT + jump_height`, barriers `BARRIER_HEIGHT` (1/3).
+
+### Enemy Movement
+
+`combat.update_enemies` creates one `Navigation` (`navigation.py`) per frame and updates enemies nearest to the player first. A chasing enemy heads straight for the player if `has_clear_path` allows it. Otherwise it follows a breadth-first route map, which is built at most once per frame, on first use.
+
+Enemies already updated this frame are in `Navigation.occupied` and have right of way. Later chasers keep `ENEMY_SPACING` from them by going around or waiting, and `Enemy.passing_side` remembers the way around between frames. Wandering enemies move in `Enemy._wander` without `Navigation`.
 
 ### Rendering Pipeline
 
