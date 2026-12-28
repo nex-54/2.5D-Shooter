@@ -193,5 +193,5 @@ def test_skipping_hidden_rows_preserves_view_through_partial_obstacles(
     for row in (HEIGHT // 2 - 1, HEIGHT // 2 + 1):
         assert screen.get_at((WIDTH // 2, row))[:3] == BACKGROUND
     for target in (expected, screen):
-        draw_3d(target, walls, depth, None, None, eye, doors)
+        draw_3d(target, walls, depth, None, eye, doors)
     assert pygame.image.tobytes(screen, "RGB") == pygame.image.tobytes(expected, "RGB")

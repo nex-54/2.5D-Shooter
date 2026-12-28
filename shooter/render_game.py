@@ -16,6 +16,7 @@ from shooter.constants import (
     WIDTH,
     YELLOW,
 )
+from shooter.map import MAP_W, LevelState
 from shooter.occlusion import DepthBuffer
 from shooter.raycaster import cast_rays
 from shooter.render_sprites import Billboard, Camera, draw_world_sprites
@@ -74,6 +75,14 @@ def draw_pause_overlay(
     screen.blit(sub, (WIDTH // 2 - sub.get_width() // 2, HEIGHT // 2 + 30))
 
 
+def _exit_sign_position(world: LevelState) -> tuple[float, float]:
+    """Hang the sign far enough off the door that the door can't cover it at an angle."""
+    col, row = world.exit_pos
+    if col == MAP_W - 1:  # exits are on the right or the bottom edge
+        return col - 0.2, row + 0.5
+    return col + 0.5, row - 0.2
+
+
 def draw_frame(
     state: GameState,
     screen: pygame.Surface,
@@ -88,8 +97,11 @@ def draw_frame(
     draw_floor_ceiling(
         state.world, screen, state.px, state.py, state.pa, textures, eye, walls=walls
     )
-    draw_3d(screen, walls, z_buffer, font, textures, eye, door_anim=state.door_anim)
-    billboards = [Billboard("START", *state.world.player_spawn, (20, 20, 80))]
+    draw_3d(screen, walls, z_buffer, textures, eye, door_anim=state.door_anim)
+    billboards = [
+        Billboard("START", *state.world.player_spawn, (20, 20, 80)),
+        Billboard("EXIT", *_exit_sign_position(state.world), (20, 80, 20)),
+    ]
     if state.boss is not None and state.boss.alive:
         billboards.append(Billboard("BOSS", state.boss.x, state.boss.y, (80, 20, 80)))
     draw_world_sprites(

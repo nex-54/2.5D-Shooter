@@ -11,7 +11,6 @@ import math
 
 import numpy as np
 import pygame
-import pygame.freetype
 from numpy.typing import NDArray
 
 from shooter.constants import (
@@ -22,7 +21,6 @@ from shooter.constants import (
     HEIGHT,
     NUM_RAYS,
     TEX_SIZE,
-    WHITE,
     WIDTH,
 )
 from shooter.map import (
@@ -302,7 +300,6 @@ def draw_3d(
     screen: pygame.Surface,
     walls: list[WallColumn],
     z_buffer: DepthBuffer,
-    font: pygame.freetype.Font | None,
     textures: Textures | None,
     eye_height: float = EYE_HEIGHT,
     door_anim: DoorAnimMap | None = None,
@@ -310,7 +307,6 @@ def draw_3d(
     """Render walls and record the depth of their visible vertical spans."""
     col_w = max(WIDTH // NUM_RAYS, 1)
     z_buffer.clear()
-    exit_cols: list[tuple[int, float]] = []  # (screen x, depth) of each exit column
     for i, wall in enumerate(walls):
         x = i * col_w
         # Paint every background obstacle, then the foreground. The same spans
@@ -318,22 +314,3 @@ def draw_3d(
         for hit in reversed(wall.bg_hits):
             _draw_wall_slice(screen, x, col_w + 1, hit, z_buffer, eye_height, textures, door_anim)
         _draw_wall_slice(screen, x, col_w + 1, wall, z_buffer, eye_height, textures, door_anim)
-
-        if wall.tile == EXIT_TILE:
-            exit_cols.append((x, wall.depth))
-
-    if not exit_cols or font is None:
-        return
-    left, right = exit_cols[0][0], exit_cols[-1][0] + col_w
-    sign_depth = exit_cols[len(exit_cols) // 2][1]
-    sign_w = right - left
-    font_size = max(8, min(int(sign_w * 0.5), 60))
-    text_surf, text_rect = font.render("EXIT", WHITE, size=font_size)
-    tx = left + sign_w // 2 - text_rect.width // 2
-    # The sign hangs at standing eye height on the exit door.
-    sign_y = HEIGHT // 2 + int((eye_height - EYE_HEIGHT) * HEIGHT / sign_depth)
-    ty = sign_y - text_rect.height // 2
-    bg_rect = pygame.Rect(tx - 4, ty - 2, text_rect.width + 8, text_rect.height + 4)
-    pygame.draw.rect(screen, (20, 80, 20), bg_rect)
-    pygame.draw.rect(screen, WHITE, bg_rect, 1)
-    screen.blit(text_surf, (tx, ty))

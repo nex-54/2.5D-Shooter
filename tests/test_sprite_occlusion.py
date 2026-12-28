@@ -52,7 +52,7 @@ def draw_world(
 ) -> None:
     screen.fill((9, 11, 13))
     walls = cast_rays(world, 2.5, 5.5, 0.0, doors)
-    draw_3d(screen, walls, depth, None, None, eye_height, doors)
+    draw_3d(screen, walls, depth, None, eye_height, doors)
 
 
 def draw_clipped_enemy(
