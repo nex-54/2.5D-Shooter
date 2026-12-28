@@ -7,7 +7,7 @@ from __future__ import annotations
 import array
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import get_args
 
 import pygame
@@ -54,6 +54,16 @@ def _synth_tone(
     return samples
 
 
+def _sweep(duration: float, pitch: Callable[[float], float]) -> Iterator[float]:
+    """Yield samples of a sine wave whose frequency at t seconds is pitch(t)."""
+    # Add up the cycles. A changing pitch multiplied by t would also stretch every
+    # earlier cycle, so the tone would stray far from the requested frequency.
+    cycles = 0.0
+    for i in range(int(SAMPLE_RATE * duration)):
+        yield math.sin(2 * math.pi * cycles)
+        cycles += pitch(i / SAMPLE_RATE) / SAMPLE_RATE
+
+
 def _synth_voice(
     duration: float,
     pitch: Callable[[float, float], float],
@@ -68,14 +78,9 @@ def _synth_voice(
     """
     n = int(SAMPLE_RATE * duration)
     samples: list[float] = []
-    for i in range(n):
-        t = i / SAMPLE_RATE
-        progress = i / n
-        env = 1 - progress**fade
-        samples.append(
-            math.sin(2 * math.pi * pitch(t, progress) * t) * tone * env * 32767
-            + random.uniform(-1, 1) * noise * env * 32767
-        )
+    for i, wave in enumerate(_sweep(duration, lambda t: pitch(t, t / duration))):
+        env = 1 - (i / n) ** fade
+        samples.append(wave * tone * env * 32767 + random.uniform(-1, 1) * noise * env * 32767)
     return samples
 
 
@@ -123,10 +128,10 @@ def init_sounds() -> Sfx:
     dur = 0.6
     n = int(SAMPLE_RATE * dur)
     s = list[float]()
-    for i in range(n):
+    for i, wave in enumerate(_sweep(dur, lambda t: max(30, 140 - t * 180))):
         t = i / SAMPLE_RATE
         env = (1 - i / n) ** 0.7
-        boom = math.sin(2 * math.pi * max(30, 140 - t * 180) * t) * 0.55 * env
+        boom = wave * 0.55 * env
         rumble = math.sin(2 * math.pi * 60 * t) * 0.25 * env
         noise = random.uniform(-1, 1) * 0.55 * env * (1 - (i / n) ** 0.4)
         s.append((boom + rumble + noise) * 32767)
@@ -219,11 +224,10 @@ def _synth_music() -> list[float]:
         dur = 0.13
         m = int(SAMPLE_RATE * dur)
         buf = [0.0] * m
-        for i in range(m):
+        for i, wave in enumerate(_sweep(dur, lambda t: 130 - 85 * t / dur)):
             t = i / SAMPLE_RATE
-            f = 130 - 85 * (t / dur)
             env = (1 - t / dur) ** 0.6
-            buf[i] = math.sin(2 * math.pi * f * t) * 0.55 * env
+            buf[i] = wave * 0.55 * env
             buf[i] += random.uniform(-1, 1) * 0.08 * env * (1 - t / dur) ** 2
         return buf
 
