@@ -84,6 +84,19 @@ def test_movement_key_events_start_hold_and_stop_motion(
 
 
 @pytest.mark.parametrize(
+    "key, angle",
+    ((pygame.K_LEFT, 3 * math.pi / 2), (pygame.K_RIGHT, math.pi / 2)),
+    ids=("left", "right"),
+)
+def test_arrow_keys_turn_90_degrees_in_375_ms(
+    key: int, angle: float, state: GameState, sfx: Sfx
+) -> None:
+    for dt in (16, 25, 34) * 5:
+        assert not update_player(state, dt, Keys(key), set(), sfx)
+    assert state.pa == pytest.approx(angle)
+
+
+@pytest.mark.parametrize(
     "shift", (None, pygame.K_LSHIFT, pygame.K_RSHIFT), ids=("walk", "left-shift", "right-shift")
 )
 @pytest.mark.parametrize("dt", (16, 50), ids=("16ms", "50ms"))
