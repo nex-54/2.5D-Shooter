@@ -129,6 +129,15 @@ def open_door(state: GameState, sfx: Sfx) -> None:
     sfx["door_open"].play()
 
 
+def _door_occupied(state: GameState, tile: tuple[int, int]) -> bool:
+    if _footprint_hits(state.px, state.py, lambda x, y: (int(x), int(y)) == tile):
+        return True
+    if any(e.alive and (int(e.x), int(e.y)) == tile for e in state.enemies):
+        return True
+    # Closing on a projectile would block every splash path from its origin.
+    return any(r.alive and not r.exploded and (int(r.x), int(r.y)) == tile for r in state.rockets)
+
+
 def update_doors(state: GameState, dt: int, sfx: Sfx) -> None:
     """Advance door animations through opening -> open -> closing phases."""
     anim_step = dt / DOOR_ANIM_DURATION
@@ -145,20 +154,12 @@ def update_doors(state: GameState, dt: int, sfx: Sfx) -> None:
         elif phase == "open":
             anim["timer"] -= dt
             if anim["timer"] <= 0:
-                occupied = _footprint_hits(
-                    state.px, state.py, lambda x, y, dc=dc, dr=dr: (int(x), int(y)) == (dc, dr)
-                )
-                if not occupied:
-                    for e in state.enemies:
-                        if e.alive and int(e.x) == dc and int(e.y) == dr:
-                            occupied = True
-                            break
-                if not occupied:
+                if _door_occupied(state, (dc, dr)):
+                    anim["timer"] = DOOR_RETRY_DELAY
+                else:
                     state.world.maze[dr][dc] = DOOR_TILE
                     anim["phase"] = "closing"
                     sfx["door_close"].play()
-                else:
-                    anim["timer"] = DOOR_RETRY_DELAY
         elif phase == "closing":
             anim["progress"] -= anim_step
             if anim["progress"] <= 0.0:

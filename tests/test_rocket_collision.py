@@ -6,12 +6,13 @@ import pygame
 import pytest
 
 from shooter.combat import update_rockets
-from shooter.constants import EXPLOSION_DURATION, PLAYER_MAX_HP, WEAPONS, Weapon
+from shooter.constants import DOOR_RETRY_DELAY, EXPLOSION_DURATION, PLAYER_MAX_HP, WEAPONS, Weapon
 from shooter.entities import Boss, Enemy, Rocket
-from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE, WALL_TILE
+from shooter.map import BARRIER_TILE, DOOR_TILE, EXIT_TILE, FLOOR_TILE, WALL_TILE
+from shooter.simulation import update_doors, update_game
 from shooter.state import GameState
-from shooter.types import Sfx
-from tests.support import SoundMocks, send_events
+from shooter.types import DoorAnim, Sfx
+from tests.support import Keys, SoundMocks, send_events
 
 
 @pytest.mark.parametrize("reverse", (False, True), ids=("forward", "reverse"))
@@ -71,6 +72,27 @@ def test_rocket_strikes_the_visible_face_of_a_locked_exit(state: GameState, sfx:
     assert rocket.exploded
     assert 18.99999 < rocket.x < 19
     assert state.hp < PLAYER_MAX_HP
+
+
+def test_door_waits_for_a_flying_rocket_but_not_its_explosion(state: GameState, sfx: Sfx) -> None:
+    state.px, state.py = 3.5, 5.5
+    state.door_anim[5, 5] = DoorAnim(phase="open", progress=1.0, timer=16)
+    rocket = Rocket(5.5, 5.5, 0.0)
+    target = Enemy(6.5, 5.5)
+    state.rockets = [rocket]
+    state.enemies = [target]
+
+    update_game(state, 16, Keys(), set(), sfx)
+    assert state.world.tile_at(5, 5) == FLOOR_TILE
+    assert state.door_anim[5, 5]["timer"] == DOOR_RETRY_DELAY
+    assert not rocket.exploded
+    for _ in range(3):
+        update_game(state, 16, Keys(), set(), sfx)
+    assert rocket.exploded and int(rocket.x) == 5
+    assert not target.alive
+
+    update_doors(state, DOOR_RETRY_DELAY, sfx)
+    assert state.world.tile_at(5, 5) == DOOR_TILE
 
 
 def test_muzzle_hits_close_wall_and_applies_self_damage_on_clear_side(
