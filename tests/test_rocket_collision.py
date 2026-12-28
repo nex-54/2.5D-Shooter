@@ -115,6 +115,24 @@ def test_muzzle_hits_close_wall_and_applies_self_damage_on_clear_side(
     sounds["explosion"].play.assert_called_once()
 
 
+@pytest.mark.parametrize("angle, hits", ((0.0, False), (math.pi, True)), ids=("behind", "ahead"))
+def test_point_blank_rockets_only_hit_enemies_in_front_of_the_player(
+    angle: float, hits: bool, sfx: Sfx, state: GameState
+) -> None:
+    state.px, state.py, state.pa = 5.5, 5.5, angle
+    state.weapon = Weapon.ROCKETS
+    state.owned[Weapon.ROCKETS] = True
+    state.ammo[WEAPONS[Weapon.ROCKETS].ammo_pool] = 1
+    # Within contact range both at launch and when the rocket leaves the muzzle.
+    enemy = Enemy(5.4, 5.5)
+    state.enemies = [enemy]
+    send_events(state, sfx, set(), pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1))
+    update_rockets(state, 16, sfx)
+    assert state.rockets[0].exploded == hits
+    assert enemy.alive != hits
+    assert (state.hp < PLAYER_MAX_HP) == hits
+
+
 @pytest.mark.parametrize(
     "tile, source",
     ((1, (2.8, 3.1)), (BARRIER_TILE, (2.9, 3.2))),

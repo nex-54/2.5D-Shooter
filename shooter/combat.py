@@ -198,6 +198,10 @@ def _rocket_contact(
     world: LevelState, rocket: Rocket, enemy: Enemy, dx: float, dy: float, limit: float
 ) -> float | None:
     """Find the first point in the enemy's contact radius with a clear blast path."""
+    # A launch can start inside the radius of an enemy the player just ran past.
+    # As in hitscan, only a center ahead counts, or the rocket explodes on the player.
+    if (enemy.x - rocket.x) * dx + (enemy.y - rocket.y) * dy <= 0:
+        return None
     start = ray_circle_entry(rocket.x, rocket.y, dx, dy, enemy.x, enemy.y, ROCKET_HIT_RADIUS)
     if start is None or start > limit:
         return None
